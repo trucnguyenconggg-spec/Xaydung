@@ -309,33 +309,12 @@ function drawRoomPhotoCard(c, th, rm, ax, ay, rAlpha, localProg, titleVisible) {
   const img = getRoomInteriorPhoto(rm.key);
   if (!img || !img.naturalWidth || !state.showRoomPhotos || rAlpha <= 0.03) return false;
 
-  const pop = easeOutBack(clamp((rAlpha - 0.08) / 0.55, 0, 1));
-  const cardW = 500;
-  const cardH = 312;
-
-  // Strict safe vertical bounds (never touches top title or bottom keypoint bar)
-  const topSafeY = titleVisible ? 505 : 330;
-  const botSafeMaxY = 1445;
-
-  // If spoken room is in the lower half of the 3D stage -> place photo cleanly ABOVE it.
-  // If spoken room is in the upper half -> place photo cleanly BELOW it.
-  let cardY;
-  if (ay >= 935) {
-    cardY = clamp(ay - 195 - cardH, topSafeY, 610);
-  } else {
-    cardY = clamp(ay + 185, 1085, botSafeMaxY - cardH);
-  }
-
-  // Shift horizontally away from the spoken room so the leader line frames cleanly
-  let cardX;
-  if (ax > W * 0.55) {
-    cardX = SAFE.left + 12;
-  } else if (ax < W * 0.45) {
-    cardX = SAFE.right - cardW - 12;
-  } else {
-    cardX = SAFE.cx - cardW / 2;
-  }
-  cardX = clamp(cardX, SAFE.left + 8, SAFE.right - cardW - 8);
+  // v13.4 Fixed Steady Pocket: locked top-right below title so photo NEVER jumps around or overlaps text!
+  const fadeP = easeInOutCubic(clamp(rAlpha, 0, 1));
+  const cardW = 456;
+  const cardH = 282;
+  const cardX = SAFE.right - cardW - 14;
+  const cardY = 498;
 
   // Closest anchor point on card edge for architectural leader line
   const anchorX = clamp(ax, cardX + 36, cardX + cardW - 36);
@@ -361,10 +340,10 @@ function drawRoomPhotoCard(c, th, rm, ax, ay, rAlpha, localProg, titleVisible) {
   c.fillStyle = th.accent2;
   c.fill();
 
-  // 2. Pop-in transform around card center
+  // 2. Gentle calm fade-in (no bouncy jump) around card center
   const cx = cardX + cardW / 2;
   const cy = cardY + cardH / 2;
-  const sc = lerp(0.84, 1.0, clamp(pop, 0, 1.04));
+  const sc = lerp(0.96, 1.0, fadeP);
   c.translate(cx, cy);
   c.scale(sc, sc);
   c.translate(-cx, -cy);
