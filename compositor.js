@@ -314,7 +314,7 @@ function drawRoomPhotoCard(c, th, rm, ax, ay, rAlpha, localProg, titleVisible) {
   const cardW = 456;
   const cardH = 282;
   const cardX = SAFE.right - cardW - 14;
-  const cardY = 498;
+  const cardY = 530;
 
   // Closest anchor point on card edge for architectural leader line
   const anchorX = clamp(ax, cardX + 36, cardX + cardW - 36);
@@ -376,18 +376,7 @@ function drawRoomPhotoCard(c, th, rm, ax, ay, rAlpha, localProg, titleVisible) {
   c.fillStyle = grad;
   c.fillRect(cardX, cardY + cardH - 96, cardW, 96);
 
-  // Tiny top-left badge "PHỐI CẢNH NỘI THẤT"
-  roundRectPath(c, cardX + 14, cardY + 14, 186, 32, 10);
-  c.fillStyle = 'rgba(7, 11, 18, 0.78)';
-  c.fill();
-  c.lineWidth = 1.5;
-  c.strokeStyle = th.accent;
-  c.stroke();
-  c.fillStyle = th.accent2;
-  c.font = '800 15px "Be Vietnam Pro", sans-serif';
-  c.textAlign = 'left';
-  c.textBaseline = 'middle';
-  c.fillText('✨ PHỐI CẢNH THỰC TẾ', cardX + 24, cardY + 30);
+  // v13.5: Removed redundant top-left badge for a cleaner interior photo view
 
   // Integrated Room Name + Area inside the card (eliminates duplicate floating tag!)
   const txt = `${rm.label.toUpperCase()} • ~${rm.areaM2}M²`;
@@ -610,7 +599,7 @@ function drawSeriesHeader(c, th) {
   const tw = c.measureText(tag).width;
   const pw = Math.min(SAFE.width, tw + 58);
   const px = SAFE.cx - pw / 2;
-  const py = 172;
+  const py = 235;
   roundRectPath(c, px, py, pw, 52, 26);
   c.fillStyle = th.pillBg;
   c.fill();
@@ -728,31 +717,38 @@ function drawSpecsRow(c, th, specs, localProg, yBottom) {
 
     c.save();
     c.globalAlpha = alpha;
-    c.font = '800 30px "Be Vietnam Pro", sans-serif';
+    c.font = '900 36px "Be Vietnam Pro", sans-serif';
     const tw = c.measureText(text).width;
-    const pw = clamp(tw + 84, 240, SAFE.width - 20);
-    const ph = 66;
+    const pw = clamp(tw + 104, 300, SAFE.width - 16);
+    const ph = 78;
     const px = SAFE.cx - pw / 2;
-    const py = yBottom - ph - 18 + yShift;
+    const py = yBottom - ph - 22 + yShift;
 
-    // Sleek frosted glass keypoint pill
-    roundRectPath(c, px, py, pw, ph, 20);
-    c.fillStyle = 'rgba(7, 11, 18, 0.84)';
+    // v13.5 Bright high-contrast keypoint pill (easy to read on mobile Reels/TikTok)
+    c.save();
+    c.shadowColor = 'rgba(0, 0, 0, 0.65)';
+    c.shadowBlur = 22;
+    c.shadowOffsetY = 8;
+    roundRectPath(c, px, py, pw, ph, 22);
+    c.fillStyle = 'rgba(18, 26, 42, 0.94)';
     c.fill();
-    c.lineWidth = 2.4;
-    c.strokeStyle = th.accent;
+    c.restore();
+
+    roundRectPath(c, px, py, pw, ph, 22);
+    c.lineWidth = 3.2;
+    c.strokeStyle = th.accent2;
     c.stroke();
 
-    // Accent indicator dot on left
+    // Bright accent indicator dot on left
     c.beginPath();
-    c.arc(px + 28, py + ph / 2, 7, 0, Math.PI * 2);
-    c.fillStyle = th.accent2;
+    c.arc(px + 34, py + ph / 2, 8.5, 0, Math.PI * 2);
+    c.fillStyle = '#fde047';
     c.fill();
 
-    c.fillStyle = '#ffffff';
+    c.fillStyle = '#fefce8';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.fillText(text, SAFE.cx + 10, py + ph / 2 + 1, pw - 68);
+    c.fillText(text, SAFE.cx + 12, py + ph / 2 + 1, pw - 82);
 
     // Subtle beat progress dots underneath
     if (beatCount > 1) {
@@ -1031,7 +1027,7 @@ function renderSceneToCanvas(targetCtx, sceneObj, sceneIdx, localProg) {
   // 6. HUD, Header, Title & Cards
   drawArchHud(c, th, hudData, sceneIdx, state.scenes.length);
   drawSeriesHeader(c, th);
-  drawTitleBlock(c, th, sceneObj, localProg, 242, isHook);
+  drawTitleBlock(c, th, sceneObj, localProg, 306, isHook);
 
   if (layout === 'exploded_floors' || layout === 'ending_elevator') {
     drawExplodedFloorTags(c, th, localProg);
