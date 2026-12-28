@@ -342,6 +342,23 @@ async function toggleMicRecording() {
   }
 }
 
+function resolveAudioMimeType(fileObj) {
+  const rawType = String((fileObj && fileObj.type) || '').toLowerCase();
+  if (rawType && rawType !== 'application/octet-stream') {
+    if (rawType === 'audio/mp3' || rawType === 'audio/x-mp3') return 'audio/mpeg';
+    if (rawType === 'audio/x-wav') return 'audio/wav';
+    if (rawType === 'audio/x-m4a') return 'audio/mp4';
+    return rawType;
+  }
+  const name = String((fileObj && fileObj.name) || '').toLowerCase();
+  if (name.endsWith('.wav')) return 'audio/wav';
+  if (name.endsWith('.m4a') || name.endsWith('.mp4')) return 'audio/mp4';
+  if (name.endsWith('.ogg')) return 'audio/ogg';
+  if (name.endsWith('.webm')) return 'audio/webm';
+  if (name.endsWith('.aac')) return 'audio/aac';
+  return 'audio/mpeg';
+}
+
 async function syncScenesWithGeminiAudio() {
   if (!state.audioFileRaw) {
     return showToast('Hãy nạp file giọng đọc (.mp3 / .wav) trước!');
@@ -358,7 +375,7 @@ async function syncScenesWithGeminiAudio() {
   setAudioStatus(`⏳ Đang gửi file giọng (${totalSec.toFixed(1)}s) cho <b>${chosenModel}</b> nghe &amp; căn từng cảnh...`, false);
   try {
     const b64 = await fileToBase64(state.audioFileRaw);
-    const mime = state.audioFileRaw.type || 'audio/mp3';
+    const mime = resolveAudioMimeType(state.audioFileRaw);
     const sceneSummaries = state.scenes.map((s, i) => `#${i + 1}: "${s.voice || s.title}"`).join('\n');
     const prompt = `Listen carefully to this Vietnamese voiceover (total effective duration: ${totalSec.toFixed(1)} seconds) and align these ${state.scenes.length} scenes in exact spoken order:\n${sceneSummaries}\nReturn ONLY JSON: { "durations": [d1, d2, ...] } where the sum of durations equals approximately ${totalSec.toFixed(1)}.`;
 
@@ -379,9 +396,9 @@ async function syncScenesWithGeminiAudio() {
     recalcTimeline();
     if (typeof renderSceneEditorList === 'function') renderSceneEditorList();
     setAudioStatus(`✅ AI (${modelUsed}) đã nghe và căn khớp thời lượng cho cả <b>${state.scenes.length} cảnh</b> (${state.totalDuration.toFixed(1)}s)!`, true);
-    showToast('AI đã căn khớp giọng đọc thành công!');
+    showToast(`AI (${modelUsed}) đã căn khớp giọng đọc thành công!`);
   } catch (err) {
-    setAudioStatus(`⚠️ Lỗi AI nghe giọng (${err.message}). Đang dùng chia tự động theo số từ.`, true);
+    setAudioStatus(`⚠️ AI nghe giọng tạm bận (${err.message}). Đã tự động chuyển sang chia khớp theo số từ.`, true);
     autoSyncScenesByVoice(state.audioBuffer, getSelectedSpeed());
     if (typeof renderSceneEditorList === 'function') renderSceneEditorList();
   }

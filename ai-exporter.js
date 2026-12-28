@@ -437,6 +437,9 @@ async function exportMp41080p(opts = {}) {
   if (fill) fill.style.width = '0%';
 
   try {
+    if (typeof ensureCanvasFontsLoaded === 'function') {
+      await ensureCanvasFontsLoaded();
+    }
     if (txt) txt.textContent = 'Đang trộn giọng thoại & SFX nền (15–20%)...';
     setExportStatus('⏳ Bước 1/3: Đang trộn giọng thoại + SFX nền + nhạc nền BGM (48kHz Stereo)...');
     let mixedAudio = null;

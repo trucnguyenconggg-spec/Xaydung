@@ -1,7 +1,31 @@
-/* NHÀ 2.5D STUDIO v13.0 — 2D COMPOSITOR, INTERIOR AI PHOTO CARD & DYNAMIC TEXT */
+/* NHÀ 3D AI STUDIO v14.2 — EDITORIAL TYPOGRAPHY, GLASSMORPHISM & INTERIOR CALLOUT CARDS */
 /* ==========================================================================
-   2D COMPOSITOR — 6 HIGH-RETENTION HOOKS, COLLISION-FREE ROOM LABELS & BLOOM
+   2D COMPOSITOR — HERO KEYWORD MASK SLIDE-UP, GLASSMORPHISM & CALLOUT PHOTOS
    ========================================================================== */
+const FONT_ARCH = '"Be Vietnam Pro", "Montserrat", sans-serif';
+const FONT_HERO_NUM = '"Montserrat", "Be Vietnam Pro", sans-serif';
+
+function easeOutQuart(t) {
+  const x = clamp(t, 0, 1);
+  return 1 - Math.pow(1 - x, 4);
+}
+
+let _canvasFontsLoadedPromise = null;
+async function ensureCanvasFontsLoaded() {
+  if (!document.fonts || typeof document.fonts.load !== 'function') return true;
+  if (!_canvasFontsLoadedPromise) {
+    _canvasFontsLoadedPromise = Promise.allSettled([
+      document.fonts.load('700 30px "Be Vietnam Pro"'),
+      document.fonts.load('800 38px "Be Vietnam Pro"'),
+      document.fonts.load('900 84px "Be Vietnam Pro"'),
+      document.fonts.load('800 42px "Montserrat"'),
+      document.fonts.load('900 92px "Montserrat"'),
+      document.fonts.load('800 28px "JetBrains Mono"')
+    ]).then(() => document.fonts.ready).catch(() => true);
+  }
+  return _canvasFontsLoadedPromise;
+}
+
 function roundRectPath(c, x, y, w, h, r) {
   const rr = Math.min(r, w / 2, h / 2);
   c.beginPath();
@@ -11,6 +35,53 @@ function roundRectPath(c, x, y, w, h, r) {
   c.arcTo(x, y + h, x, y, rr);
   c.arcTo(x, y, x + w, y, rr);
   c.closePath();
+}
+
+// Architectural Glassmorphism panel: translucent smoked dark backdrop + frosted top sheen + crisp 1px luminous border
+function drawGlassPanel(c, x, y, w, h, r = 18, opts = {}) {
+  const fillAlpha = opts.fillAlpha !== undefined ? opts.fillAlpha : 0.68;
+  const borderColor = opts.borderColor || 'rgba(255, 255, 255, 0.24)';
+  const borderWidth = opts.borderWidth !== undefined ? opts.borderWidth : 1.3;
+  const tintRgb = opts.tintRgb || '10, 16, 28';
+
+  c.save();
+  // Soft grounded architectural shadow
+  c.shadowColor = 'rgba(0, 0, 0, 0.48)';
+  c.shadowBlur = opts.shadowBlur !== undefined ? opts.shadowBlur : 24;
+  c.shadowOffsetY = opts.shadowOffsetY !== undefined ? opts.shadowOffsetY : 8;
+  roundRectPath(c, x, y, w, h, r);
+  c.fillStyle = `rgba(${tintRgb}, ${fillAlpha})`;
+  c.fill();
+  c.restore();
+
+  // Frosted diagonal glass highlight sheen inside the card
+  c.save();
+  roundRectPath(c, x, y, w, h, r);
+  c.clip();
+  const sheen = c.createLinearGradient(x, y, x + w * 0.35, y + h);
+  sheen.addColorStop(0.0, 'rgba(255, 255, 255, 0.13)');
+  sheen.addColorStop(0.45, 'rgba(255, 255, 255, 0.03)');
+  sheen.addColorStop(1.0, 'rgba(255, 255, 255, 0.00)');
+  c.fillStyle = sheen;
+  c.fillRect(x, y, w, h);
+
+  // Subtle top luminous hairline inside glass edge
+  const topRim = c.createLinearGradient(x, y, x + w, y);
+  topRim.addColorStop(0.0, 'rgba(255, 255, 255, 0.04)');
+  topRim.addColorStop(0.35, 'rgba(255, 255, 255, 0.30)');
+  topRim.addColorStop(0.75, 'rgba(245, 196, 81, 0.28)');
+  topRim.addColorStop(1.0, 'rgba(255, 255, 255, 0.04)');
+  c.fillStyle = topRim;
+  c.fillRect(x + r * 0.4, y, w - r * 0.8, 1.5);
+  c.restore();
+
+  // Crisp delicate 1px glass border
+  c.save();
+  roundRectPath(c, x, y, w, h, r);
+  c.lineWidth = borderWidth;
+  c.strokeStyle = borderColor;
+  c.stroke();
+  c.restore();
 }
 
 function wrapTextLines(c, text, maxW) {
@@ -291,106 +362,152 @@ function drawCompareSplitHook(c, th, localProg) {
 }
 
 /* ==========================================================================
-   COLLISION-FREE ALL-ROOM LABELS (NEVER OVERLAPS TEXT!)
+   COLLISION-FREE ROOM CALLOUTS & "PHỐI CẢNH THỰC TẾ" GLASSMORPHISM PHOTO CARD
    ========================================================================== */
 function getRoomInteriorPhoto(roomKey) {
-  if (!state.roomPhotos) return null;
-  if (state.roomPhotos[roomKey] && state.roomPhotos[roomKey].img) return state.roomPhotos[roomKey].img;
-  if (roomKey === 'wc2' && state.roomPhotos.wc1 && state.roomPhotos.wc1.img) return state.roomPhotos.wc1.img;
-  if (roomKey === 'bedroom2' && state.roomPhotos.bedroom1 && state.roomPhotos.bedroom1.img) return state.roomPhotos.bedroom1.img;
+  if (!state.roomPhotos || !roomKey) return null;
+  if (state.roomPhotos[roomKey] && state.roomPhotos[roomKey].img && state.roomPhotos[roomKey].img.naturalWidth) {
+    return state.roomPhotos[roomKey].img;
+  }
+  // Allow secondary WC to share WC1 perspective ONLY if wc2 has no custom upload;
+  // NEVER fall back between bedrooms (Phòng ngủ 1, 2, 3 always stay 100% distinct!)
+  if (roomKey === 'wc2' && state.roomPhotos.wc1 && state.roomPhotos.wc1.img && state.roomPhotos.wc1.img.naturalWidth) {
+    return state.roomPhotos.wc1.img;
+  }
   return null;
 }
 
-// Smart Non-Overlapping Interior AI Photo Card:
-// Automatically places the photorealistic room photo in the opposite safe pocket
-// so it NEVER covers the active 3D room (ax, ay), NEVER covers the Top Title,
-// and NEVER covers the Bottom Keypoint Pill / CTA!
+function isRoomPhotoFeatured(roomKey) {
+  if (!roomKey) return false;
+  const entry = state.roomPhotos && state.roomPhotos[roomKey];
+  if (entry && entry.isCustom && entry.featured !== false) return true;
+  if (Array.isArray(state.featuredPhotoKeys) && state.featuredPhotoKeys.length) {
+    return state.featuredPhotoKeys.includes(roomKey);
+  }
+  return ['living', 'kitchen', 'bedroom1', 'master'].includes(roomKey);
+}
+
+// Upgraded "PHỐI CẢNH THỰC TẾ" Glassmorphism Callout Photo Card:
+// Points directly to the active 3D room (paired with 3D glowing floor perimeter), capped to 3–4 highlight zones!
 function drawRoomPhotoCard(c, th, rm, ax, ay, rAlpha, localProg, titleVisible) {
+  if (!state.showRoomPhotos || rAlpha <= 0.03 || !isRoomPhotoFeatured(rm.key)) return false;
   const img = getRoomInteriorPhoto(rm.key);
-  if (!img || !img.naturalWidth || !state.showRoomPhotos || rAlpha <= 0.03) return false;
+  if (!img || !img.naturalWidth) return false;
 
-  // v13.4 Fixed Steady Pocket: locked top-right below title so photo NEVER jumps around or overlaps text!
-  const fadeP = easeInOutCubic(clamp(rAlpha, 0, 1));
-  const cardW = 456;
-  const cardH = 282;
-  const cardX = SAFE.right - cardW - 14;
-  const cardY = 530;
+  const gold = typeof HERO_GOLD !== 'undefined' ? HERO_GOLD : '#F5C451';
+  const fadeP = easeOutQuart(clamp(rAlpha, 0, 1));
+  const cardW = 466;
+  const cardH = 290;
+  const cardX = SAFE.right - cardW - 6;
+  const cardY = 556;
 
-  // Closest anchor point on card edge for architectural leader line
+  // Smart anchor point on closest edge of card to active 3D room beacon
   const anchorX = clamp(ax, cardX + 36, cardX + cardW - 36);
-  const anchorY = (cardY + cardH / 2 < ay) ? (cardY + cardH) : cardY;
+  const anchorY = (cardY + cardH * 0.5 < ay) ? (cardY + cardH) : cardY;
+  const slideOffset = lerp(22, 0, fadeP);
 
   c.save();
   c.globalAlpha = clamp(rAlpha, 0, 1);
 
-  // 1. Sleek golden leader line from 3D room beacon to Photo Card
+  // 1. Crisp architectural champagne-gold pointer line from 3D room floor beacon to Photo Card
+  const elbowX = anchorX;
+  const elbowY = lerp(anchorY + slideOffset, ay, 0.42);
+  c.save();
+  c.shadowColor = 'rgba(245, 196, 81, 0.55)';
+  c.shadowBlur = 10;
   c.beginPath();
   c.moveTo(ax, ay);
-  const midY = (ay + anchorY) / 2;
-  c.quadraticCurveTo(ax, midY, anchorX, anchorY);
-  c.strokeStyle = th.accent2;
-  c.lineWidth = 3.2;
-  c.setLineDash([8, 6]);
+  c.quadraticCurveTo(ax, elbowY, elbowX, anchorY + slideOffset);
+  c.strokeStyle = gold;
+  c.lineWidth = 2.8;
   c.stroke();
-  c.setLineDash([]);
+  c.restore();
 
-  // Small connection dot on card rim
+  // Anchor junction dot on card rim
   c.beginPath();
-  c.arc(anchorX, anchorY, 6, 0, Math.PI * 2);
-  c.fillStyle = th.accent2;
+  c.arc(anchorX, anchorY + slideOffset, 6.5, 0, Math.PI * 2);
+  c.fillStyle = gold;
   c.fill();
+  c.lineWidth = 2;
+  c.strokeStyle = '#090d14';
+  c.stroke();
 
-  // 2. Gentle calm fade-in (no bouncy jump) around card center
+  // 2. Smooth 0.25s slide-up + gentle scale arrival
+  const drawY = cardY + slideOffset;
   const cx = cardX + cardW / 2;
-  const cy = cardY + cardH / 2;
-  const sc = lerp(0.96, 1.0, fadeP);
+  const cy = drawY + cardH / 2;
+  const sc = lerp(0.95, 1.0, fadeP);
   c.translate(cx, cy);
   c.scale(sc, sc);
   c.translate(-cx, -cy);
 
-  // Soft architectural drop shadow
-  c.save();
-  c.shadowColor = 'rgba(0, 0, 0, 0.65)';
-  c.shadowBlur = 32;
-  c.shadowOffsetY = 14;
-  roundRectPath(c, cardX, cardY, cardW, cardH, 22);
-  c.fillStyle = '#090d14';
-  c.fill();
-  c.restore();
+  // Glassmorphism container backdrop & soft shadow
+  drawGlassPanel(c, cardX - 6, drawY - 6, cardW + 12, cardH + 12, 22, {
+    fillAlpha: 0.72,
+    borderColor: 'rgba(245, 196, 81, 0.55)',
+    borderWidth: 1.6,
+    shadowBlur: 32,
+    shadowOffsetY: 14
+  });
 
-  // 3. Clipped Photorealistic Interior Image with smooth Ken Burns micro-zoom
+  // 3. Clipped Photorealistic Interior Image with subtle Ken Burns zoom
   c.save();
-  roundRectPath(c, cardX, cardY, cardW, cardH, 22);
+  roundRectPath(c, cardX, drawY, cardW, cardH, 17);
   c.clip();
-  const ken = lerp(1.0, 1.07, easeInOutCubic(localProg));
+  const ken = lerp(1.0, 1.065, easeInOutCubic(localProg));
   const ratio = Math.max(cardW / img.naturalWidth, cardH / img.naturalHeight) * ken;
   const dw = img.naturalWidth * ratio;
   const dh = img.naturalHeight * ratio;
   c.drawImage(img, cx - dw / 2, cy - dh / 2, dw, dh);
 
-  // Bottom dark gradient strip inside photo card for crisp room title + area
-  const grad = c.createLinearGradient(0, cardY + cardH - 96, 0, cardY + cardH);
-  grad.addColorStop(0, 'rgba(5, 8, 15, 0)');
-  grad.addColorStop(0.55, 'rgba(5, 8, 15, 0.72)');
-  grad.addColorStop(1, 'rgba(5, 8, 15, 0.94)');
-  c.fillStyle = grad;
-  c.fillRect(cardX, cardY + cardH - 96, cardW, 96);
+  // Subtle top vignette + bottom dark glass strip for crisp Vietnamese typography
+  const topScrim = c.createLinearGradient(0, drawY, 0, drawY + 64);
+  topScrim.addColorStop(0, 'rgba(6, 10, 18, 0.62)');
+  topScrim.addColorStop(1, 'rgba(6, 10, 18, 0)');
+  c.fillStyle = topScrim;
+  c.fillRect(cardX, drawY, cardW, 64);
 
-  // v13.5: Removed redundant top-left badge for a cleaner interior photo view
+  const botScrim = c.createLinearGradient(0, drawY + cardH - 102, 0, drawY + cardH);
+  botScrim.addColorStop(0, 'rgba(6, 10, 18, 0)');
+  botScrim.addColorStop(0.45, 'rgba(6, 10, 18, 0.70)');
+  botScrim.addColorStop(1, 'rgba(6, 10, 18, 0.92)');
+  c.fillStyle = botScrim;
+  c.fillRect(cardX, drawY + cardH - 102, cardW, 102);
 
-  // Integrated Room Name + Area inside the card (eliminates duplicate floating tag!)
-  const txt = `${rm.label.toUpperCase()} • ~${rm.areaM2}M²`;
-  c.font = '900 24px "Be Vietnam Pro", sans-serif';
-  c.fillStyle = '#fef3c7';
+  // Compact Glassmorphism badge "PHỐI CẢNH THỰC TẾ" top-left
+  const badgeText = 'PHỐI CẢNH THỰC TẾ';
+  c.font = `800 16px ${FONT_ARCH}`;
+  const btw = c.measureText(badgeText).width + 26;
+  roundRectPath(c, cardX + 12, drawY + 12, btw, 30, 999);
+  c.fillStyle = 'rgba(10, 16, 28, 0.72)';
+  c.fill();
+  c.lineWidth = 1.1;
+  c.strokeStyle = 'rgba(245, 196, 81, 0.72)';
+  c.stroke();
+  c.fillStyle = gold;
   c.textAlign = 'left';
   c.textBaseline = 'middle';
-  c.fillText(txt, cardX + 20, cardY + cardH - 28, cardW - 40);
+  c.fillText(badgeText, cardX + 25, drawY + 28);
+
+  // Bottom champagne accent hairline + Room Name & Area
+  roundRectPath(c, cardX + 16, drawY + cardH - 42, 4, 24, 2);
+  c.fillStyle = gold;
+  c.fill();
+
+  const txt = `${rm.label.toUpperCase()} • ~${rm.areaM2}M²`;
+  c.font = `900 23px ${FONT_ARCH}`;
+  c.fillStyle = '#ffffff';
+  c.shadowColor = 'rgba(0, 0, 0, 0.7)';
+  c.shadowBlur = 8;
+  c.textAlign = 'left';
+  c.textBaseline = 'middle';
+  c.fillText(txt, cardX + 29, drawY + cardH - 29, cardW - 44);
   c.restore();
 
-  // Crisp golden glass frame
-  roundRectPath(c, cardX, cardY, cardW, cardH, 22);
-  c.lineWidth = 3.2;
-  c.strokeStyle = th.accent2;
+  // Inner fine glass border around image
+  roundRectPath(c, cardX, drawY, cardW, cardH, 17);
+  c.lineWidth = 1.2;
+  c.strokeStyle = 'rgba(255, 255, 255, 0.25)';
   c.stroke();
 
   c.restore();
@@ -403,6 +520,7 @@ function drawAllRoomLabels(c, th, hudData, layout, localProg) {
   const rAlpha = clamp(Number(hudData.radarAlpha) || 0, 0, 1);
   if (!rm || rAlpha <= 0.02) return;
 
+  const gold = typeof HERO_GOLD !== 'undefined' ? HERO_GOLD : '#F5C451';
   const floorBaseY = (hudData.activeFloorForLabels - 1) * FLOOR_H;
   const isFlatOpen = !!(ROOM_CATALOG[rm.key] && ROOM_CATALOG[rm.key].open);
   const anchorY = floorBaseY + (isFlatOpen ? 0.24 : 0.58);
@@ -410,28 +528,28 @@ function drawAllRoomLabels(c, th, hudData, layout, localProg) {
   const ax = clamp(pt.x, SAFE.left + 40, SAFE.right - 40);
   const ay = clamp(pt.y, 520, 1380);
 
-  // 1. RADAR SPOTLIGHT OVERLAY (Soft radial focus + 2 animated expanding golden radar rings!)
+  // 1. RADAR SPOTLIGHT OVERLAY (Soft radial focus + expanding champagne beacon rings paired with 3D floor glow!)
   if (state.radarSpotlight) {
     c.save();
     c.globalAlpha = rAlpha;
 
     const vig = c.createRadialGradient(ax, ay, 145, ax, ay, 540);
-    vig.addColorStop(0, 'rgba(255, 240, 200, 0.08)');
-    vig.addColorStop(0.45, 'rgba(6, 9, 15, 0.12)');
-    vig.addColorStop(1, 'rgba(6, 9, 15, 0.42)');
+    vig.addColorStop(0, 'rgba(245, 196, 81, 0.07)');
+    vig.addColorStop(0.45, 'rgba(6, 9, 15, 0.10)');
+    vig.addColorStop(1, 'rgba(6, 9, 15, 0.36)');
     c.fillStyle = vig;
     c.fillRect(0, 0, W, H);
 
     for (let k = 0; k < 2; k++) {
-      const wave = (localProg * 2.4 + k * 0.5) % 1.0;
-      const rad = lerp(22, 132, easeOutCubic(wave));
-      const wa = (1 - wave) * 0.78 * rAlpha;
+      const wave = (localProg * 2.2 + k * 0.5) % 1.0;
+      const rad = lerp(20, 118, easeOutCubic(wave));
+      const wa = (1 - wave) * 0.72 * rAlpha;
       c.save();
       c.globalAlpha = wa;
       c.beginPath();
       c.arc(ax, ay, rad, 0, Math.PI * 2);
-      c.strokeStyle = k === 0 ? th.accent2 : th.accent;
-      c.lineWidth = lerp(4.5, 1.5, wave);
+      c.strokeStyle = k === 0 ? gold : th.accent2;
+      c.lineWidth = lerp(3.6, 1.2, wave);
       c.stroke();
       c.restore();
     }
@@ -440,69 +558,63 @@ function drawAllRoomLabels(c, th, hudData, layout, localProg) {
     c.translate(ax, ay);
     c.rotate(localProg * Math.PI * 1.4);
     c.beginPath();
-    c.arc(0, 0, 34, 0, Math.PI * 2);
-    c.strokeStyle = th.accent2;
-    c.lineWidth = 2.8;
-    c.setLineDash([11, 8]);
+    c.arc(0, 0, 30, 0, Math.PI * 2);
+    c.strokeStyle = gold;
+    c.lineWidth = 2.4;
+    c.setLineDash([10, 7]);
     c.stroke();
     c.setLineDash([]);
     c.restore();
 
     c.beginPath();
-    c.arc(ax, ay, 8.5, 0, Math.PI * 2);
-    c.fillStyle = th.accent2;
+    c.arc(ax, ay, 7.5, 0, Math.PI * 2);
+    c.fillStyle = gold;
     c.fill();
-    c.lineWidth = 3;
+    c.lineWidth = 2.5;
     c.strokeStyle = '#090d14';
     c.stroke();
     c.restore();
   }
 
-  // 2. SMART NON-OVERLAPPING PHOTOREALISTIC INTERIOR CARD (if user uploaded photo for this room)
+  // 2. "PHỐI CẢNH THỰC TẾ" CALLOUT PHOTO CARD (Auto-enabled on up to 3–4 standout rooms!)
   const isTourTitleStillVisible = !state.declutterText || localProg < 0.50;
   const drewPhoto = drawRoomPhotoCard(c, th, rm, ax, ay, rAlpha, localProg, isTourTitleStillVisible);
   if (drewPhoto) return;
 
-  // 3. HIGH-CONTRAST ARCHITECTURAL ROOM CALLOUT TAG (crisp 0.2s fade-in, stays bright all segment!)
+  // 3. GLASSMORPHISM ARCHITECTURAL ROOM CALLOUT TAG (for non-featured rooms so screen stays sleek!)
   if (!state.showRoomLabels) return;
   c.save();
   c.globalAlpha = rAlpha;
   const txt = `${rm.label.toUpperCase()} • ~${rm.areaM2}M²`;
-  c.font = '900 28px "Be Vietnam Pro", sans-serif';
+  c.font = `800 26px ${FONT_ARCH}`;
   const tw = c.measureText(txt).width;
   const bw = Math.min(SAFE.width - 36, tw + 56);
-  const bh = 56;
+  const bh = 54;
   const bx = clamp(ax, SAFE.left + bw / 2 + 8, SAFE.right - bw / 2 - 8);
-  const by = clamp(ay - 90, 505, SAFE.bottom - 150);
+  const by = clamp(ay - 90, 520, SAFE.bottom - 150);
 
-  // Leader stem from 3D room beacon to callout pill
+  // Pointer stem from 3D room beacon to Glassmorphism tag
   c.beginPath();
-  c.moveTo(ax, ay - 12);
+  c.moveTo(ax, ay - 10);
   c.lineTo(bx, by + bh / 2);
-  c.strokeStyle = th.accent2;
-  c.lineWidth = 3.2;
+  c.strokeStyle = gold;
+  c.lineWidth = 2.6;
   c.stroke();
 
-  c.save();
-  c.shadowColor = 'rgba(0, 0, 0, 0.65)';
-  c.shadowBlur = 18;
-  c.shadowOffsetY = 6;
-  roundRectPath(c, bx - bw / 2, by - bh / 2, bw, bh, 15);
-  c.fillStyle = 'rgba(11, 18, 33, 0.95)';
-  c.fill();
-  c.restore();
+  drawGlassPanel(c, bx - bw / 2, by - bh / 2, bw, bh, 14, {
+    fillAlpha: 0.72,
+    borderColor: 'rgba(245, 196, 81, 0.52)',
+    borderWidth: 1.3
+  });
 
-  roundRectPath(c, bx - bw / 2, by - bh / 2, bw, bh, 15);
-  c.lineWidth = 3;
-  c.strokeStyle = th.accent2;
-  c.stroke();
-
-  // Left bright accent indicator bar inside pill
-  roundRectPath(c, bx - bw / 2 + 12, by - 13, 6, 26, 3);
-  c.fillStyle = th.accent;
+  // Left champagne accent bar inside pill
+  roundRectPath(c, bx - bw / 2 + 12, by - 12, 4.5, 24, 2.5);
+  c.fillStyle = gold;
   c.fill();
 
   c.fillStyle = '#ffffff';
+  c.shadowColor = 'rgba(0, 0, 0, 0.55)';
+  c.shadowBlur = 8;
   c.textAlign = 'center';
   c.textBaseline = 'middle';
   c.fillText(txt, bx + 6, by + 1, bw - 36);
@@ -512,34 +624,35 @@ function drawAllRoomLabels(c, th, hudData, layout, localProg) {
 function drawArchAnalysisBadges(c, activeArchFx, localT) {
   if (!activeArchFx) return;
   const badges = [];
-  if (activeArchFx.airflow) badges.push({ icon: '💨', text: 'LUỒNG GIÓ ĐỐI LƯU', stroke: '#38bdf8', textCol: '#bae6fd' });
-  if (activeArchFx.sunbeams) badges.push({ icon: '☀️', text: 'ÁNH SÁNG GIẾNG TRỜI', stroke: '#facc15', textCol: '#fef08a' });
-  if (activeArchFx.plumbing) badges.push({ icon: '🔧', text: 'TRỤC ỐNG KỸ THUẬT WC', stroke: '#fb923c', textCol: '#fed7aa' });
+  if (activeArchFx.airflow) badges.push({ icon: '💨', text: 'LUỒNG GIÓ ĐỐI LƯU', stroke: 'rgba(56, 189, 248, 0.65)', textCol: '#e0f2fe' });
+  if (activeArchFx.sunbeams) badges.push({ icon: '☀️', text: 'ÁNH SÁNG GIẾNG TRỜI', stroke: 'rgba(245, 196, 81, 0.68)', textCol: '#fef3c7' });
+  if (activeArchFx.plumbing) badges.push({ icon: '🔧', text: 'TRỤC ỐNG KỸ THUẬT WC', stroke: 'rgba(251, 146, 60, 0.65)', textCol: '#ffedd5' });
   if (!badges.length) return;
 
-  const alpha = easeOutCubic(clamp((localT !== undefined ? localT : 0.3) / 0.20, 0, 1));
+  const alpha = easeOutQuart(clamp((localT !== undefined ? localT : 0.3) / 0.25, 0, 1));
   if (alpha <= 0.02) return;
 
   c.save();
   c.globalAlpha = alpha;
-  c.font = '800 22px "Be Vietnam Pro", sans-serif';
-  let curY = 535;
+  c.font = `800 20px ${FONT_ARCH}`;
+  let curY = 556;
   badges.forEach(b => {
     const label = `${b.icon}  ${b.text}`;
-    const pw = c.measureText(label).width + 38;
-    const ph = 42;
+    const pw = c.measureText(label).width + 34;
+    const ph = 40;
     const px = SAFE.left;
-    roundRectPath(c, px, curY, pw, ph, 12);
-    c.fillStyle = 'rgba(11, 18, 33, 0.88)';
-    c.fill();
-    c.lineWidth = 2.2;
-    c.strokeStyle = b.stroke;
-    c.stroke();
+    drawGlassPanel(c, px, curY, pw, ph, 12, {
+      fillAlpha: 0.64,
+      borderColor: b.stroke,
+      borderWidth: 1.2,
+      shadowBlur: 14,
+      shadowOffsetY: 4
+    });
     c.fillStyle = b.textCol;
     c.textAlign = 'left';
     c.textBaseline = 'middle';
-    c.fillText(label, px + 18, curY + ph / 2 + 1);
-    curY += ph + 10;
+    c.fillText(label, px + 16, curY + ph / 2 + 1);
+    curY += ph + 9;
   });
   c.restore();
 }
@@ -662,37 +775,105 @@ function drawSafeZoneOverlay(c) {
 function drawSeriesHeader(c, th) {
   const tag = (state.seriesTag || '').trim();
   if (!tag) return;
+  const gold = typeof HERO_GOLD !== 'undefined' ? HERO_GOLD : '#F5C451';
   c.save();
-  c.font = '800 25px "Be Vietnam Pro", sans-serif';
+  c.font = `800 22px ${FONT_ARCH}`;
   const tw = c.measureText(tag).width;
-  const pw = Math.min(SAFE.width, tw + 58);
-  const px = SAFE.cx - pw / 2;
-  const py = 220;
-  roundRectPath(c, px, py, pw, 52, 26);
-  c.fillStyle = th.pillBg;
-  c.fill();
-  c.lineWidth = 2.2;
-  c.strokeStyle = th.accent;
-  c.stroke();
+  const pw = Math.min(SAFE.width - 140, tw + 48);
+  const px = SAFE.left;
+  const py = 232;
+  drawGlassPanel(c, px, py, pw, 44, 999, {
+    fillAlpha: 0.62,
+    borderColor: 'rgba(255, 255, 255, 0.24)',
+    borderWidth: 1.2,
+    shadowBlur: 16,
+    shadowOffsetY: 5
+  });
 
   c.beginPath();
-  c.arc(px + 25, py + 26, 6, 0, Math.PI * 2);
-  c.fillStyle = th.accent2;
+  c.arc(px + 20, py + 22, 5, 0, Math.PI * 2);
+  c.fillStyle = gold;
   c.fill();
 
-  c.fillStyle = '#ffffff';
-  c.textAlign = 'center';
+  c.fillStyle = '#f8fafc';
+  c.textAlign = 'left';
   c.textBaseline = 'middle';
-  c.fillText(tag, SAFE.cx + 8, py + 27);
+  c.fillText(tag, px + 34, py + 23, pw - 46);
   c.restore();
 }
 
-// Crisp 0.2s Fade-In High-Contrast Title Block:
-// Stays bright & fully legible throughout the entire segment (never dims mid-scene!)
+// Splits a scene title into a compact bright context Kicker + a dominant 1.8-2x Champagne Gold Hero Keyword
+function extractHeroTitleParts(sceneObj, isHook) {
+  const rawTitle = String(sceneObj.title || '').trim();
+  if (!rawTitle) return { kicker: '', hero: '', isNumericHero: false };
+
+  // 1. Cost Breakdown Scene -> elevate total cost figure (e.g., "2,1 TỶ") as giant Hero Keyword
+  const priceRe = /(\d+(?:[.,]\d+)?\s*(?:TỶ|TRIỆU|TR|TỈ))/i;
+  const titlePrice = rawTitle.match(priceRe);
+  if (sceneObj.layout === 'ending_cost_hero') {
+    const costTot = (state.costBreakdown && state.costBreakdown.total) ? String(state.costBreakdown.total).trim() : '';
+    const heroPrice = titlePrice ? titlePrice[1].toUpperCase() : (costTot ? costTot.toUpperCase() : '');
+    if (heroPrice) {
+      const rest = rawTitle.replace(priceRe, '').replace(/[•:\-–—]+/g, ' ').replace(/\s+/g, ' ').trim();
+      return { kicker: rest || 'DỰ TOÁN CHI PHÍ THAM KHẢO', hero: heroPrice, isNumericHero: true };
+    }
+  }
+  if (titlePrice) {
+    const rest = rawTitle.replace(priceRe, '').replace(/[•:\-–—]+/g, ' ').replace(/\s+/g, ' ').trim();
+    return { kicker: rest || 'DỰ TOÁN CHI PHÍ', hero: titlePrice[1].toUpperCase(), isNumericHero: true };
+  }
+
+  // 2. House Code + Dimension (e.g., "MẪU NHÀ [N520] • 5×20M")
+  const codeDimRe = /(\[?[A-Z]\d{2,5}\]?(?:\s*[•\-]\s*\d+(?:[.,]\d+)?\s*[x×]\s*\d+(?:[.,]\d+)?\s*m?²?)?)/i;
+  const dimRe = /(\d+(?:[.,]\d+)?\s*[x×]\s*\d+(?:[.,]\d+)?\s*m²?|\d+\s*m²)/i;
+  if (sceneObj.layout === 'final_house_reveal' || sceneObj.layout === 'price_cta') {
+    const cd = rawTitle.match(codeDimRe);
+    if (cd) {
+      const rest = rawTitle.replace(cd[0], '').replace(/[•:\-–—]+/g, ' ').replace(/\s+/g, ' ').trim();
+      return { kicker: rest || 'MẪU NHÀ HIỆN ĐẠI', hero: cd[1].toUpperCase(), isNumericHero: true };
+    }
+  }
+
+  // 3. Dimension Hero (e.g., "NHÀ 5×20M ĐẬU XE 7 CHỖ" -> Hero "5×20M" or "5×20M • 3 TẦNG")
+  const dm = rawTitle.match(dimRe);
+  if (dm && isHook) {
+    const rest = rawTitle.replace(dm[0], '').replace(/[•:\-–—]+/g, ' ').replace(/\s+/g, ' ').trim();
+    return { kicker: rest || `NHÀ PHỐ ${state.floors} TẦNG`, hero: dm[1].toUpperCase(), isNumericHero: true };
+  }
+
+  // 4. Colon-structured Floor / Zone Titles (e.g., "TẦNG 1: SÂN XE, KHÁCH & GIẾNG TRỜI")
+  const colonIdx = rawTitle.indexOf(':');
+  if (colonIdx > 0 && colonIdx < rawTitle.length - 2) {
+    const left = rawTitle.slice(0, colonIdx).trim();
+    const right = rawTitle.slice(colonIdx + 1).trim();
+    return { kicker: left.toUpperCase(), hero: right.toUpperCase(), isNumericHero: false };
+  }
+
+  // 5. Key architectural zone phrases inside title (e.g., "BẾP ĂN & SÂN SAU ĐỐI LƯU GIÓ")
+  const zoneRe = /(SÂN ĐẬU XE(?:\s*7 CHỖ|\s*Ô TÔ)?|PHÒNG KHÁCH|BẾP(?:\s*(?:&|VÀ)?\s*BÀN ĂN|\s*ĂN)?(?:\s*(?:&|VÀ)\s*SÂN SAU)?|SÂN SAU|GIẾNG TRỜI|PHÒNG NGỦ(?:\s*(?:MASTER|1|2|3|1,\s*2|1\s*&\s*2))?|PHÒNG THỜ|SÂN THƯỢNG|SÂN PHƠI|TRỤC\s*WC)/i;
+  const zm = rawTitle.match(zoneRe);
+  if (zm) {
+    const rest = rawTitle.replace(zm[0], '').replace(/[•:\-–—]+/g, ' ').replace(/\s+/g, ' ').trim();
+    return { kicker: rest ? rest.toUpperCase() : '', hero: zm[0].toUpperCase(), isNumericHero: false };
+  }
+
+  // 6. Bullet separator or fallback split
+  const parts = rawTitle.split(/\s*[•\-–—]\s*/).filter(Boolean);
+  if (parts.length >= 2) {
+    return { kicker: parts[0].toUpperCase(), hero: parts.slice(1).join(' • ').toUpperCase(), isNumericHero: false };
+  }
+  return { kicker: '', hero: rawTitle.toUpperCase(), isNumericHero: false };
+}
+
+// Editorial Architectural Title Block:
+// - Be Vietnam Pro 800-900 + Montserrat 900 synced with MP4 export
+// - Hero Keyword 1.8x-2.0x ExtraBold in Champagne Gold (#F5C451) + compact bright white subtitle with soft shadow
+// - Crisp 0.25s Mask Slide-Up reveal + thin vertical champagne accent bar!
 function drawTitleBlock(c, th, sceneObj, localProg, yTop, isHook = false, localT = 0.5) {
   const isClosing = sceneObj.layout === 'final_house_reveal' || sceneObj.layout === 'price_cta';
   const enterSec = localT !== undefined ? localT : (localProg * 5.0);
-  const enter = easeOutCubic(clamp(enterSec / 0.20, 0, 1));
+  const pHero = easeOutQuart(clamp(enterSec / 0.25, 0, 1));
+  const pSub = easeOutQuart(clamp((enterSec - 0.05) / 0.25, 0, 1));
 
   // Optional legacy auto-fade ONLY if user explicitly checks Declutter Mode
   const autoFadeTour = state.declutterText && !isHook && !isClosing;
@@ -700,76 +881,172 @@ function drawTitleBlock(c, th, sceneObj, localProg, yTop, isHook = false, localT
     ? (1 - easeInOutCubic(clamp((localProg - 0.50) / 0.14, 0, 1)))
     : 1.0;
 
-  const alpha = clamp(enter * exit, 0, 1);
+  const alpha = clamp(pHero * exit, 0, 1);
   if (alpha <= 0.01) return;
 
-  const slideY = lerp(14, 0, enter);
-  const kinScale = isHook ? lerp(0.95, 1.0, enter) : 1.0;
+  const gold = typeof HERO_GOLD !== 'undefined' ? HERO_GOLD : '#F5C451';
+  const { kicker, hero, isNumericHero } = extractHeroTitleParts(sceneObj, isHook);
+  const barX = SAFE.left;
+  const textX = SAFE.left + 22;
+  const maxTextW = SAFE.width - 26;
+
+  // Compute Kicker size & Hero Keyword size (1.8x–2.0x stronger visual hierarchy!)
+  const kickerSize = 31;
+  let heroSize = isNumericHero ? (isHook ? 96 : 86) : (isHook ? 74 : 64);
+  const heroFontFamily = isNumericHero ? FONT_HERO_NUM : FONT_ARCH;
 
   c.save();
-  c.globalAlpha = alpha;
-  c.translate(SAFE.cx, yTop + slideY);
-  c.scale(kinScale, kinScale);
-
-  let tSize = isHook ? 70 : 62;
-  c.font = `900 ${tSize}px "Be Vietnam Pro", sans-serif`;
-  c.textAlign = 'center';
-  c.textBaseline = 'top';
-  let titleLines = wrapTextLines(c, sceneObj.title || '', SAFE.width - 14);
-  while (titleLines.length > 1 && titleLines[titleLines.length - 1].split(/\s+/).length === 1 && tSize > 44) {
-    tSize -= 4;
-    c.font = `900 ${tSize}px "Be Vietnam Pro", sans-serif`;
-    titleLines = wrapTextLines(c, sceneObj.title || '', SAFE.width - 14);
+  c.font = `900 ${heroSize}px ${heroFontFamily}`;
+  let heroLines = wrapTextLines(c, hero, maxTextW);
+  while (heroLines.length > 2 && heroSize > 48) {
+    heroSize -= 4;
+    c.font = `900 ${heroSize}px ${heroFontFamily}`;
+    heroLines = wrapTextLines(c, hero, maxTextW);
   }
-
-  let curY = 0;
-  c.shadowColor = 'rgba(0, 0, 0, 0.72)';
-  c.shadowBlur = 16;
-  c.shadowOffsetY = 5;
-  titleLines.forEach(line => {
-    c.lineWidth = 12;
-    c.lineJoin = 'round';
-    c.strokeStyle = 'rgba(7, 12, 24, 0.96)';
-    c.strokeText(line, 0, curY);
-    c.fillStyle = isHook ? '#fef08a' : '#ffffff';
-    c.fillText(line, 0, curY);
-    curY += isHook ? 78 : (tSize + 10);
+  // If single long token exceeds width, shrink smoothly to fit cleanly
+  heroLines.forEach(ln => {
+    while (c.measureText(ln).width > maxTextW && heroSize > 46) {
+      heroSize -= 3;
+      c.font = `900 ${heroSize}px ${heroFontFamily}`;
+    }
   });
+  heroLines = wrapTextLines(c, hero, maxTextW).slice(0, 2);
 
+  const kickerH = kicker ? (kickerSize + 10) : 0;
+  const heroLineH = Math.round(heroSize * 1.08);
+  const heroBlockH = heroLines.length * heroLineH;
+
+  let subLines = [];
+  const subSize = 27;
+  const subLineH = 35;
   if (sceneObj.subtitle) {
-    c.font = '800 32px "Be Vietnam Pro", sans-serif';
-    const subLines = wrapTextLines(c, sceneObj.subtitle, SAFE.width - 30);
-    curY += 6;
-    subLines.forEach(line => {
-      c.lineWidth = 9;
-      c.strokeStyle = 'rgba(7, 12, 24, 0.94)';
-      c.strokeText(line, 0, curY);
-      c.fillStyle = isHook ? '#ffffff' : th.accent2;
-      c.fillText(line, 0, curY);
-      curY += 40;
-    });
+    c.font = `700 ${subSize}px ${FONT_ARCH}`;
+    subLines = wrapTextLines(c, sceneObj.subtitle, maxTextW).slice(0, 2);
+  }
+  const subBlockH = subLines.length ? (8 + subLines.length * subLineH) : 0;
+  const totalTextH = kickerH + heroBlockH + subBlockH;
+
+  c.globalAlpha = exit;
+
+  // 1. Sleek thin vertical Champagne Gold accent bar beside the title lockup (wipes smoothly in 0.25s!)
+  const barH = Math.max(24, totalTextH * pHero);
+  c.save();
+  c.shadowColor = 'rgba(245, 196, 81, 0.55)';
+  c.shadowBlur = 12;
+  const barGrad = c.createLinearGradient(0, yTop, 0, yTop + Math.max(40, totalTextH));
+  barGrad.addColorStop(0.0, '#FFF1B8');
+  barGrad.addColorStop(0.5, gold);
+  barGrad.addColorStop(1.0, '#D4941A');
+  roundRectPath(c, barX, yTop + 4, 5.5, barH - 4, 3);
+  c.fillStyle = barGrad;
+  c.fill();
+  c.restore();
+
+  let curY = yTop;
+
+  // 2. Kicker line (Mask Slide-Up 0.25s — extra top headroom for Vietnamese stacked diacritics Ẫ, Ế, Ổ)
+  if (kicker) {
+    c.save();
+    c.beginPath();
+    c.rect(textX - 6, curY - 14, maxTextW + 16, kickerH + 20);
+    c.clip();
+    c.globalAlpha = clamp(pHero * exit, 0, 1);
+    c.font = `800 ${kickerSize}px ${FONT_ARCH}`;
+    c.textAlign = 'left';
+    c.textBaseline = 'top';
+    c.shadowColor = 'rgba(4, 8, 18, 0.80)';
+    c.shadowBlur = 12;
+    c.shadowOffsetY = 3;
+    c.fillStyle = '#e2e8f0';
+    c.fillText(kicker, textX, curY + lerp(kickerH + 10, 0, pHero), maxTextW);
+    c.restore();
+    curY += kickerH;
   }
 
-  c.shadowBlur = 0;
-  c.shadowOffsetY = 0;
+  // 3. Dominant HERO KEYWORD (1.8x–2.0x ExtraBold Champagne Gold #F5C451, Mask Slide-Up 0.25s!)
+  c.save();
+  c.beginPath();
+  c.rect(textX - 8, curY - 18, maxTextW + 20, heroBlockH + 34);
+  c.clip();
+  c.globalAlpha = clamp(pHero * exit, 0, 1);
+  c.font = `900 ${heroSize}px ${heroFontFamily}`;
+  c.textAlign = 'left';
+  c.textBaseline = 'top';
+  const heroSlideY = lerp(heroLineH * 1.18, 0, pHero);
+  const goldGrad = c.createLinearGradient(0, curY, 0, curY + Math.max(60, heroBlockH));
+  goldGrad.addColorStop(0.0, '#FFEBA8');
+  goldGrad.addColorStop(0.45, gold);
+  goldGrad.addColorStop(1.0, '#DE9D1E');
 
+  heroLines.forEach((line, li) => {
+    const ly = curY + li * heroLineH + heroSlideY;
+    // Soft deep shadow + crisp subtle edge for ultra-legible studio typography
+    c.save();
+    c.shadowColor = 'rgba(4, 8, 18, 0.82)';
+    c.shadowBlur = 18;
+    c.shadowOffsetY = 5;
+    c.lineWidth = 4.5;
+    c.lineJoin = 'round';
+    c.strokeStyle = 'rgba(6, 10, 20, 0.62)';
+    c.strokeText(line, textX, ly, maxTextW);
+    c.fillStyle = goldGrad;
+    c.fillText(line, textX, ly, maxTextW);
+    c.restore();
+  });
+  c.restore();
+  curY += heroBlockH;
+
+  // 4. Compact Bright White Subtitle with soft shadow (Mask Slide-Up 0.25s)
+  if (subLines.length) {
+    curY += 8;
+    c.save();
+    c.beginPath();
+    c.rect(textX - 6, curY - 12, maxTextW + 16, subLines.length * subLineH + 22);
+    c.clip();
+    c.globalAlpha = clamp(pSub * exit, 0, 1);
+    c.font = `700 ${subSize}px ${FONT_ARCH}`;
+    c.textAlign = 'left';
+    c.textBaseline = 'top';
+    c.shadowColor = 'rgba(4, 8, 18, 0.86)';
+    c.shadowBlur = 12;
+    c.shadowOffsetY = 3;
+    c.fillStyle = '#ffffff';
+    const subSlideY = lerp(subLineH + 10, 0, pSub);
+    subLines.forEach((line, li) => {
+      c.fillText(line, textX, curY + li * subLineH + subSlideY, maxTextW);
+    });
+    c.restore();
+    curY += subLines.length * subLineH;
+  }
+
+  // 5. Optional Highlight Chip on Hook or Closing Scene (Glassmorphism)
   if (sceneObj.highlight && (isHook || isClosing)) {
     curY += 12;
-    c.font = '800 25px "Be Vietnam Pro", sans-serif';
-    const hw = Math.min(SAFE.width - 24, c.measureText(sceneObj.highlight).width + 48);
-    roundRectPath(c, -hw / 2, curY, hw, 48, 14);
-    c.fillStyle = isHook ? th.badgeBg : th.accent;
-    c.fill();
-    c.fillStyle = isHook ? '#ffffff' : '#090d14';
+    c.save();
+    c.globalAlpha = clamp(pSub * exit, 0, 1);
+    c.font = `800 22px ${FONT_ARCH}`;
+    const hw = Math.min(maxTextW, c.measureText(sceneObj.highlight).width + 40);
+    drawGlassPanel(c, textX, curY, hw, 42, 12, {
+      fillAlpha: isHook ? 0.72 : 0.78,
+      borderColor: isHook ? 'rgba(245, 196, 81, 0.72)' : 'rgba(245, 196, 81, 0.85)',
+      borderWidth: 1.3,
+      shadowBlur: 14,
+      shadowOffsetY: 4
+    });
+    c.fillStyle = gold;
+    c.textAlign = 'left';
     c.textBaseline = 'middle';
-    c.fillText(sceneObj.highlight, 0, curY + 25);
+    c.fillText(sceneObj.highlight, textX + 20, curY + 22, hw - 32);
+    c.restore();
   }
+
   c.restore();
 }
 
 function drawSpecsRow(c, th, specs, localProg, yBottom, localT = 0.5) {
   const items = Array.isArray(specs) ? specs.filter(Boolean).slice(0, 3) : [];
   if (!items.length) return;
+  const gold = typeof HERO_GOLD !== 'undefined' ? HERO_GOLD : '#F5C451';
 
   if (state.declutterText) {
     const startP = 0.04;
@@ -781,86 +1058,79 @@ function drawSpecsRow(c, th, specs, localProg, yBottom, localT = 0.5) {
     const beatIdx = clamp(Math.floor(normP * beatCount), 0, beatCount - 1);
     const beatLocal = clamp((normP * beatCount) - beatIdx, 0, 1);
 
-    const fadeIn = easeOutCubic(clamp(beatLocal / 0.14, 0, 1));
+    const fadeIn = easeOutQuart(clamp(beatLocal / 0.14, 0, 1));
     const fadeOut = beatIdx < beatCount - 1 ? (1 - easeInOutCubic(clamp((beatLocal - 0.86) / 0.14, 0, 1))) : 1.0;
     const alpha = clamp(fadeIn * fadeOut, 0, 1);
     if (alpha <= 0.02) return;
 
     const text = items[beatIdx];
-    const yShift = lerp(12, 0, fadeIn);
+    const yShift = lerp(14, 0, fadeIn);
 
     c.save();
     c.globalAlpha = alpha;
-    c.font = '900 34px "Be Vietnam Pro", sans-serif';
+    c.font = `800 32px ${FONT_ARCH}`;
     const tw = c.measureText(text).width;
-    const pw = clamp(tw + 100, 300, SAFE.width - 16);
-    const ph = 74;
+    const pw = clamp(tw + 96, 300, SAFE.width - 16);
+    const ph = 70;
     const px = SAFE.cx - pw / 2;
     const py = yBottom - ph - 14 + yShift;
 
-    c.save();
-    c.shadowColor = 'rgba(0, 0, 0, 0.65)';
-    c.shadowBlur = 20;
-    c.shadowOffsetY = 8;
-    roundRectPath(c, px, py, pw, ph, 20);
-    c.fillStyle = 'rgba(13, 22, 38, 0.95)';
-    c.fill();
-    c.restore();
+    drawGlassPanel(c, px, py, pw, ph, 18, {
+      fillAlpha: 0.72,
+      borderColor: 'rgba(255, 255, 255, 0.26)',
+      borderWidth: 1.3
+    });
 
-    roundRectPath(c, px, py, pw, ph, 20);
-    c.lineWidth = 3.2;
-    c.strokeStyle = th.accent2;
-    c.stroke();
-
-    c.beginPath();
-    c.arc(px + 32, py + ph / 2, 8, 0, Math.PI * 2);
-    c.fillStyle = '#fde047';
+    roundRectPath(c, px + 18, py + 18, 4.5, ph - 36, 3);
+    c.fillStyle = gold;
     c.fill();
 
     c.fillStyle = '#ffffff';
+    c.shadowColor = 'rgba(0, 0, 0, 0.6)';
+    c.shadowBlur = 8;
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.fillText(text, SAFE.cx + 12, py + ph / 2 + 1, pw - 82);
+    c.fillText(text, SAFE.cx + 10, py + ph / 2 + 1, pw - 76);
     c.restore();
     return;
   }
 
-  // Default High-Contrast Spec Bar: crisp 0.2s fade-in, stays bright all segment inside TikTok Safe Zone!
-  const enter = easeOutCubic(clamp((localT !== undefined ? localT : localProg * 5.0) / 0.20, 0, 1));
+  // Default Glassmorphism Spec Bar: 0.25s Mask Slide-Up inside TikTok Safe Zone (bottom <= 1402px)
+  const enter = easeOutQuart(clamp((localT !== undefined ? localT : localProg * 5.0) / 0.25, 0, 1));
   if (enter <= 0.02) return;
 
   const joined = items.join('   •   ');
   c.save();
   c.globalAlpha = enter;
-  c.font = '800 27px "Be Vietnam Pro", sans-serif';
+  c.font = `800 26px ${FONT_ARCH}`;
   const tw = c.measureText(joined).width;
-  const pw = Math.min(SAFE.width, tw + 64);
-  const ph = 66;
+  const pw = Math.min(SAFE.width, tw + 74);
+  const ph = 64;
   const px = SAFE.cx - pw / 2;
-  const py = yBottom - ph + lerp(12, 0, enter);
+  const py = yBottom - ph + lerp(16, 0, enter);
 
-  c.save();
-  c.shadowColor = 'rgba(0, 0, 0, 0.58)';
-  c.shadowBlur = 18;
-  c.shadowOffsetY = 6;
-  roundRectPath(c, px, py, pw, ph, 18);
-  c.fillStyle = 'rgba(13, 22, 38, 0.94)';
+  drawGlassPanel(c, px, py, pw, ph, 16, {
+    fillAlpha: 0.66,
+    borderColor: 'rgba(255, 255, 255, 0.24)',
+    borderWidth: 1.25
+  });
+
+  // Subtle champagne dot accent on left
+  c.beginPath();
+  c.arc(px + 22, py + ph / 2, 4.5, 0, Math.PI * 2);
+  c.fillStyle = gold;
   c.fill();
-  c.restore();
-
-  roundRectPath(c, px, py, pw, ph, 18);
-  c.lineWidth = 2.6;
-  c.strokeStyle = th.accent2;
-  c.stroke();
 
   c.fillStyle = '#ffffff';
+  c.shadowColor = 'rgba(0, 0, 0, 0.55)';
+  c.shadowBlur = 8;
   c.textAlign = 'center';
   c.textBaseline = 'middle';
-  c.fillText(joined, SAFE.cx, py + ph / 2 + 1, pw - 34);
+  c.fillText(joined, SAFE.cx + 6, py + ph / 2 + 1, pw - 46);
   c.restore();
 }
 
-// Elevated Cost Breakdown Table strictly inside TikTok Safe Zone (bottom <= 1396px, > 27% from bottom!)
+// Elevated Glassmorphism Cost Breakdown Table strictly inside TikTok Safe Zone (bottom <= 1402px, >=27% clearance!)
 function drawCostBreakdownBars(c, th, specs, localProg, localT = 0.5) {
   const fallbackItems = (state.costBreakdown && Array.isArray(state.costBreakdown.items) && state.costBreakdown.items.length)
     ? state.costBreakdown.items
@@ -868,86 +1138,102 @@ function drawCostBreakdownBars(c, th, specs, localProg, localT = 0.5) {
   const items = (Array.isArray(specs) && specs.length >= 2) ? specs.slice(0, 3) : fallbackItems.slice(0, 3);
   const fillPcts = [0.88, 0.72, 0.48];
   const barColors = [
-    'rgba(245, 158, 11, 0.36)',
-    'rgba(16, 185, 129, 0.34)',
-    'rgba(56, 189, 248, 0.34)'
+    'rgba(245, 196, 81, 0.30)',
+    'rgba(52, 211, 153, 0.28)',
+    'rgba(56, 189, 248, 0.28)'
   ];
-  const accentStrips = ['#f59e0b', '#10b981', '#38bdf8'];
+  const accentStrips = ['#F5C451', '#34d399', '#38bdf8'];
+  const gold = typeof HERO_GOLD !== 'undefined' ? HERO_GOLD : '#F5C451';
 
   const totalText = (state.costBreakdown && state.costBreakdown.total) ? String(state.costBreakdown.total).trim() : '';
-  const panelX = SAFE.left + 12;
-  const panelW = SAFE.width - 24;
-  const barH = 92;
-  const gapY = 16;
-  const headerH = totalText ? 66 : 0;
-  const totalBlockH = headerH + items.length * barH + (items.length - 1) * gapY + 34;
-  // Anchor bottom cleanly at SAFE.bottom - 18 = 1402px (27.0% clearance above bottom edge!)
-  const panelY = SAFE.bottom - 18 - totalBlockH;
+  const panelX = SAFE.left + 8;
+  const panelW = SAFE.width - 16;
+  const barH = 88;
+  const gapY = 14;
+  const headerH = totalText ? 62 : 0;
+  const totalBlockH = headerH + items.length * barH + (items.length - 1) * gapY + 32;
+  // Lock bottom strictly at SAFE.bottom - 18 = 1402px (27.0% clearance above TikTok caption zone!)
+  const enterSec = localT !== undefined ? localT : localProg * 5.0;
+  const panelP = easeOutQuart(clamp(enterSec / 0.25, 0, 1));
+  if (panelP <= 0.02) return;
 
-  const panelAlpha = easeOutCubic(clamp((localT !== undefined ? localT : localProg * 5.0) / 0.20, 0, 1));
-  if (panelAlpha <= 0.02) return;
+  const panelY = (SAFE.bottom - 18 - totalBlockH) + lerp(20, 0, panelP);
 
   c.save();
-  c.globalAlpha = panelAlpha;
+  c.globalAlpha = panelP;
 
-  // Frosted high-contrast architectural panel behind the cost table
-  c.save();
-  c.shadowColor = 'rgba(0, 0, 0, 0.65)';
-  c.shadowBlur = 28;
-  c.shadowOffsetY = 10;
-  roundRectPath(c, panelX - 10, panelY - 12, panelW + 20, totalBlockH + 14, 26);
-  c.fillStyle = 'rgba(11, 18, 33, 0.90)';
-  c.fill();
-  c.restore();
-
-  roundRectPath(c, panelX - 10, panelY - 12, panelW + 20, totalBlockH + 14, 26);
-  c.lineWidth = 2.6;
-  c.strokeStyle = th.accent;
-  c.stroke();
+  // Sleek translucent Glassmorphism outer container with delicate 1px bright border
+  drawGlassPanel(c, panelX - 8, panelY - 10, panelW + 16, totalBlockH + 12, 22, {
+    fillAlpha: 0.68,
+    borderColor: 'rgba(255, 255, 255, 0.24)',
+    borderWidth: 1.3,
+    shadowBlur: 28,
+    shadowOffsetY: 10
+  });
 
   let curY = panelY + 6;
   if (totalText) {
-    c.font = '900 32px "Be Vietnam Pro", sans-serif';
-    c.fillStyle = '#fef08a';
+    c.font = `900 30px ${FONT_ARCH}`;
+    c.fillStyle = gold;
+    c.shadowColor = 'rgba(0, 0, 0, 0.65)';
+    c.shadowBlur = 10;
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.fillText(`DỰ TOÁN THAM KHẢO • ${totalText.toUpperCase()}`, SAFE.cx, curY + 24, panelW - 24);
+    c.fillText(`DỰ TOÁN THAM KHẢO • ${totalText.toUpperCase()}`, SAFE.cx, curY + 22, panelW - 24);
+    c.shadowBlur = 0;
     curY += headerH;
   }
 
   items.forEach((txt, idx) => {
-    const tDelay = idx * 0.12;
-    const itemP = easeOutCubic(clamp(((localT !== undefined ? localT : localProg * 5.0) - tDelay) / 0.24, 0, 1));
+    const tDelay = idx * 0.08;
+    const itemP = easeOutQuart(clamp((enterSec - tDelay) / 0.25, 0, 1));
     const fillAnim = easeOutCubic(clamp((localProg - idx * 0.08) / 0.35, 0, 1));
-    const x = panelX + 8;
+    const x = panelX + 6;
     const y = curY + idx * (barH + gapY);
-    const bw = panelW - 16;
+    const bw = panelW - 12;
 
     c.save();
-    c.globalAlpha = panelAlpha * clamp(itemP, 0.25, 1);
-    roundRectPath(c, x, y, bw, barH, 16);
-    c.fillStyle = 'rgba(19, 30, 50, 0.96)';
-    c.fill();
-    c.lineWidth = 2.2;
-    c.strokeStyle = 'rgba(226, 232, 240, 0.22)';
-    c.stroke();
+    c.globalAlpha = panelP * clamp(itemP, 0.25, 1);
+    drawGlassPanel(c, x, y, bw, barH, 14, {
+      fillAlpha: 0.56,
+      borderColor: 'rgba(255, 255, 255, 0.18)',
+      borderWidth: 1.0,
+      shadowBlur: 10,
+      shadowOffsetY: 4
+    });
 
-    // Animated horizontal fill bar
-    const fillW = Math.max(24, (bw - 12) * fillPcts[idx % 3] * Math.max(0.2, fillAnim));
-    roundRectPath(c, x + 6, y + 6, fillW, barH - 12, 12);
+    // Animated horizontal progress fill bar
+    const fillW = Math.max(24, (bw - 10) * fillPcts[idx % 3] * Math.max(0.22, fillAnim));
+    roundRectPath(c, x + 5, y + 5, fillW, barH - 10, 10);
     c.fillStyle = barColors[idx % 3];
     c.fill();
 
-    // Left colored category indicator strip
-    roundRectPath(c, x + 6, y + 14, 7, barH - 28, 4);
+    // Left sleek vertical category accent strip
+    roundRectPath(c, x + 6, y + 15, 5, barH - 30, 3);
     c.fillStyle = accentStrips[idx % 3];
     c.fill();
 
-    c.font = '900 32px "Be Vietnam Pro", sans-serif';
-    c.fillStyle = '#ffffff';
+    // Split label vs monetary value so numbers shine in Champagne Gold!
+    const colonI = txt.indexOf(':');
     c.textAlign = 'left';
     c.textBaseline = 'middle';
-    c.fillText(`0${idx + 1}.  ${txt}`, x + 28, y + barH / 2 + 1, bw - 48);
+    c.shadowColor = 'rgba(0, 0, 0, 0.65)';
+    c.shadowBlur = 8;
+    if (colonI > 0 && colonI < txt.length - 1) {
+      const kPart = `0${idx + 1}.  ${txt.slice(0, colonI + 1)}`;
+      const vPart = txt.slice(colonI + 1).trim();
+      c.font = `700 28px ${FONT_ARCH}`;
+      c.fillStyle = '#e2e8f0';
+      c.fillText(kPart, x + 24, y + barH / 2 + 1, bw * 0.56);
+      c.font = `900 32px ${FONT_HERO_NUM}`;
+      c.fillStyle = idx === 0 ? gold : '#ffffff';
+      c.textAlign = 'right';
+      c.fillText(vPart, x + bw - 22, y + barH / 2 + 1, bw * 0.42);
+    } else {
+      c.font = `800 30px ${FONT_ARCH}`;
+      c.fillStyle = '#ffffff';
+      c.fillText(`0${idx + 1}.  ${txt}`, x + 24, y + barH / 2 + 1, bw - 44);
+    }
     c.restore();
   });
 
@@ -958,22 +1244,23 @@ function drawRedStamp(c, th, text, localProg, cx, cy) {
   if (!text) return;
   const t = clamp((localProg - 0.12) / 0.18, 0, 1);
   if (t <= 0) return;
-  const sc = lerp(1.75, 1.0, easeOutExpo(t));
+  const gold = typeof HERO_GOLD !== 'undefined' ? HERO_GOLD : '#F5C451';
+  const sc = lerp(1.65, 1.0, easeOutExpo(t));
   c.save();
   c.translate(cx, cy);
-  c.rotate(-0.08);
+  c.rotate(-0.07);
   c.scale(sc, sc);
   c.globalAlpha = clamp(t * 1.6, 0, 1);
 
-  c.font = '900 33px "Be Vietnam Pro", sans-serif';
+  c.font = `900 31px ${FONT_ARCH}`;
   const tw = c.measureText(text).width;
-  const bw = tw + 44, bh = 64;
-  roundRectPath(c, -bw / 2, -bh / 2, bw, bh, 13);
-  c.fillStyle = th.badgeBg;
-  c.fill();
-  c.lineWidth = 4;
-  c.strokeStyle = '#fef08a';
-  c.stroke();
+  const bw = tw + 44, bh = 60;
+  drawGlassPanel(c, -bw / 2, -bh / 2, bw, bh, 14, {
+    fillAlpha: 0.82,
+    borderColor: gold,
+    borderWidth: 2.0,
+    tintRgb: '154, 52, 18'
+  });
   c.fillStyle = '#ffffff';
   c.textAlign = 'center';
   c.textBaseline = 'middle';
@@ -983,8 +1270,9 @@ function drawRedStamp(c, th, text, localProg, cx, cy) {
 
 function drawExplodedFloorTags(c, th, localProg) {
   if (!state.threeReady) return;
-  const p = easeOutCubic(clamp(localProg / 0.18, 0, 1));
+  const p = easeOutQuart(clamp(localProg / 0.18, 0, 1));
   if (p <= 0.02) return;
+  const gold = typeof HERO_GOLD !== 'undefined' ? HERO_GOLD : '#F5C451';
   c.save();
   c.globalAlpha = p;
   house3D.floorGroups.forEach((fg, idx) => {
@@ -993,15 +1281,15 @@ function drawExplodedFloorTags(c, th, localProg) {
     const x = clamp(pt.x - 45, SAFE.left + 72, SAFE.right - 72);
     const y = clamp(pt.y, 540, SAFE.bottom - 120);
     const txt = `TẦNG ${idx + 1}`;
-    c.font = '900 24px "JetBrains Mono", monospace';
-    const pw = 128, ph = 46;
-    roundRectPath(c, x - pw / 2, y - ph / 2, pw, ph, 12);
-    c.fillStyle = 'rgba(11, 18, 33, 0.94)';
-    c.fill();
-    c.lineWidth = 2.6;
-    c.strokeStyle = th.accent2;
-    c.stroke();
-    c.fillStyle = '#ffffff';
+    c.font = `800 22px ${FONT_HERO_NUM}`;
+    const pw = 124, ph = 44;
+    drawGlassPanel(c, x - pw / 2, y - ph / 2, pw, ph, 12, {
+      fillAlpha: 0.72,
+      borderColor: 'rgba(245, 196, 81, 0.58)',
+      borderWidth: 1.2,
+      shadowBlur: 12
+    });
+    c.fillStyle = gold;
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.fillText(txt, x, y + 1);
@@ -1009,99 +1297,98 @@ function drawExplodedFloorTags(c, th, localProg) {
   c.restore();
 }
 
-// Elevated Final CTA Card strictly inside TikTok 9:16 Safe Zone (bottom <= 1400px, > 27% from bottom!)
+// Elevated Final Glassmorphism CTA Card strictly inside TikTok 9:16 Safe Zone (bottom <= 1402px, >=27% clearance!)
 // Completely removes "ZALO:" and supports clean 2-3 line wrapped Vietnamese CTA with [MÃ NHÀ] badge!
 function drawCtaCard(c, th, localProg, localT = 0.5) {
-  const enter = easeOutCubic(clamp((localT !== undefined ? localT : localProg * 5.0) / 0.20, 0, 1));
+  const enter = easeOutQuart(clamp((localT !== undefined ? localT : localProg * 5.0) / 0.25, 0, 1));
   if (enter <= 0.01) return;
 
+  const gold = typeof HERO_GOLD !== 'undefined' ? HERO_GOLD : '#F5C451';
   const code = String(state.houseCode || 'N520').trim().toUpperCase().replace(/^\[|\]$/g, '') || 'N520';
   const rawLabel = String(state.ctaLabel || 'NHẬN MIỄN PHÍ BẢN VẼ & LIST THIẾT BỊ').replace(/zalo\s*:?/gi, '').trim();
   const headerLabel = rawLabel || 'NHẬN MIỄN PHÍ BẢN VẼ & LIST THIẾT BỊ';
   const rawCtaText = String(state.nextTopic || '').replace(/zalo\s*:?/gi, '').trim();
   const ctaText = rawCtaText || buildDefaultCtaText(code);
 
-  const cardH = 296;
+  const cardH = 292;
   // Lock bottom edge strictly at SAFE.bottom - 18 = 1402px (>= 27.0% clearance above bottom!)
-  const y = (SAFE.bottom - 18 - cardH) + lerp(22, 0, enter);
+  const y = (SAFE.bottom - 18 - cardH) + lerp(24, 0, enter);
 
   c.save();
   c.globalAlpha = enter;
 
-  // High-contrast studio glass container
-  c.save();
-  c.shadowColor = 'rgba(0, 0, 0, 0.72)';
-  c.shadowBlur = 32;
-  c.shadowOffsetY = 12;
-  roundRectPath(c, SAFE.left, y, SAFE.width, cardH, 28);
-  c.fillStyle = 'rgba(11, 18, 33, 0.94)';
-  c.fill();
-  c.restore();
-
-  roundRectPath(c, SAFE.left, y, SAFE.width, cardH, 28);
-  c.lineWidth = 3.5;
-  c.strokeStyle = th.accent;
-  c.stroke();
+  // Sleek Architectural Glassmorphism outer frame
+  drawGlassPanel(c, SAFE.left, y, SAFE.width, cardH, 24, {
+    fillAlpha: 0.72,
+    borderColor: 'rgba(245, 196, 81, 0.48)',
+    borderWidth: 1.5,
+    shadowBlur: 32,
+    shadowOffsetY: 12
+  });
 
   // Top Header + Highlighted House Code Pill
-  c.font = '800 24px "Be Vietnam Pro", sans-serif';
-  c.fillStyle = th.accent2;
+  c.font = `800 23px ${FONT_ARCH}`;
+  c.fillStyle = '#e2e8f0';
   c.textAlign = 'center';
   c.textBaseline = 'top';
-  c.fillText(headerLabel.toUpperCase(), SAFE.cx, y + 22, SAFE.width - 44);
+  c.fillText(headerLabel.toUpperCase(), SAFE.cx, y + 20, SAFE.width - 44);
 
   const codeBadgeTxt = `MÃ NHÀ: [${code}]`;
-  c.font = '900 28px "JetBrains Mono", monospace';
+  c.font = `900 28px ${FONT_HERO_NUM}`;
   const cbw = Math.min(SAFE.width - 80, c.measureText(codeBadgeTxt).width + 52);
-  const cbh = 48;
+  const cbh = 46;
   const cbx = SAFE.cx - cbw / 2;
-  const cby = y + 62;
+  const cby = y + 58;
   roundRectPath(c, cbx, cby, cbw, cbh, 999);
-  c.fillStyle = 'rgba(254, 240, 138, 0.16)';
+  c.fillStyle = 'rgba(245, 196, 81, 0.16)';
   c.fill();
-  c.lineWidth = 2.2;
-  c.strokeStyle = '#fde047';
+  c.lineWidth = 1.4;
+  c.strokeStyle = gold;
   c.stroke();
-  c.fillStyle = '#fef08a';
+  c.fillStyle = gold;
   c.textAlign = 'center';
   c.textBaseline = 'middle';
   c.fillText(codeBadgeTxt, SAFE.cx, cby + cbh / 2 + 1);
 
-  // Main Highlighted CTA Box with clean multi-line wrapping
-  const bx = SAFE.left + 26;
-  const by = y + 126;
-  const bw = SAFE.width - 52;
-  const bh = 144;
-  roundRectPath(c, bx, by, bw, bh, 20);
-  c.fillStyle = th.ctaBg;
+  // Main Highlighted Champagne CTA Box with clean multi-line wrapping
+  const bx = SAFE.left + 24;
+  const by = y + 120;
+  const bw = SAFE.width - 48;
+  const bh = 146;
+  roundRectPath(c, bx, by, bw, bh, 18);
+  const ctaGrad = c.createLinearGradient(bx, by, bx + bw, by + bh);
+  ctaGrad.addColorStop(0.0, '#FCE091');
+  ctaGrad.addColorStop(0.5, gold);
+  ctaGrad.addColorStop(1.0, '#E0A124');
+  c.fillStyle = ctaGrad;
   c.fill();
 
   // Animated light sheen sweep across CTA button
   c.save();
-  roundRectPath(c, bx, by, bw, bh, 20);
+  roundRectPath(c, bx, by, bw, bh, 18);
   c.clip();
   const sweepX = lerp(bx - 180, bx + bw + 180, (localProg * 1.35) % 1);
   const grad = c.createLinearGradient(sweepX - 95, by, sweepX + 95, by + bh);
   grad.addColorStop(0, 'rgba(255,255,255,0)');
-  grad.addColorStop(0.5, 'rgba(255,255,255,0.42)');
+  grad.addColorStop(0.5, 'rgba(255,255,255,0.44)');
   grad.addColorStop(1, 'rgba(255,255,255,0)');
   c.fillStyle = grad;
   c.fillRect(bx, by, bw, bh);
   c.restore();
 
   // Auto-size & wrap Vietnamese CTA copy crisply on 2–3 lines
-  let ctaFontSize = 31;
-  c.font = `900 ${ctaFontSize}px "Be Vietnam Pro", sans-serif`;
+  let ctaFontSize = 30;
+  c.font = `900 ${ctaFontSize}px ${FONT_ARCH}`;
   let lines = wrapTextLines(c, ctaText, bw - 48);
   while (lines.length > 3 && ctaFontSize > 23) {
     ctaFontSize -= 2;
-    c.font = `900 ${ctaFontSize}px "Be Vietnam Pro", sans-serif`;
+    c.font = `900 ${ctaFontSize}px ${FONT_ARCH}`;
     lines = wrapTextLines(c, ctaText, bw - 48);
   }
   const lineH = ctaFontSize + 9;
   const startTextY = by + (bh - lines.length * lineH) / 2 + lineH / 2;
 
-  c.fillStyle = th.ctaText;
+  c.fillStyle = '#0b1120';
   c.textAlign = 'center';
   c.textBaseline = 'middle';
   lines.forEach((ln, li) => {
@@ -1216,7 +1503,7 @@ function renderSceneToCanvas(targetCtx, sceneObj, sceneIdx, localProg, localT = 
   // 6. HUD, Header, Crisp 0.2s Title & Safe-Zone Cards
   drawArchHud(c, th, hudData, sceneIdx, state.scenes.length);
   drawSeriesHeader(c, th);
-  drawTitleBlock(c, th, sceneObj, localProg, 288, isHook, localT);
+  drawTitleBlock(c, th, sceneObj, localProg, 294, isHook, localT);
 
   if (layout === 'exploded_floors' || layout === 'ending_elevator') {
     drawExplodedFloorTags(c, th, localProg);

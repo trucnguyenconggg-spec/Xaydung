@@ -32,55 +32,55 @@ function initProceduralTextures() {
   if (typeof THREE === 'undefined' || texCache.ready) return;
 
   /* ------------------------------------------------------------------------
-     1. PORCELAIN FLOOR TILE WITH GROUT LINES (Phòng khách & Bếp)
+     1. BRIGHT VEINED PORCELAIN FLOOR TILE WITH CRISP GROUT (Phòng khách & Bếp)
      ------------------------------------------------------------------------ */
   const tileGrid = 4;
   texCache.tile = makeCanvasTexture((g, s) => {
     const cw = s / tileGrid;
-    // Grout base color
-    g.fillStyle = '#9aa3ae';
+    // Darker crisp architectural slate grout so every tile grid reads clearly
+    g.fillStyle = '#6c7785';
     g.fillRect(0, 0, s, s);
 
     for (let ty = 0; ty < tileGrid; ty++) {
       for (let tx = 0; tx < tileGrid; tx++) {
-        const x0 = tx * cw + 3;
-        const y0 = ty * cw + 3;
-        const w = cw - 6;
-        const h = cw - 6;
+        const x0 = tx * cw + 3.5;
+        const y0 = ty * cw + 3.5;
+        const w = cw - 7;
+        const h = cw - 7;
         const seed = tx * 19 + ty * 47 + 3;
-        const shift = Math.round((texRand(seed) - 0.5) * 8);
-        const r = 236 + shift, gr = 232 + shift, b = 225 + shift;
+        const shift = Math.round((texRand(seed) - 0.5) * 10);
+        const r = 236 + shift, gr = 237 + shift, b = 238 + shift;
 
-        // Subtle porcelain tile tone gradient
+        // Clean bright cool-ivory porcelain base
         const grad = g.createLinearGradient(x0, y0, x0 + w, y0 + h);
-        grad.addColorStop(0, `rgb(${r + 4}, ${gr + 4}, ${b + 3})`);
-        grad.addColorStop(1, `rgb(${r - 5}, ${gr - 5}, ${b - 4})`);
+        grad.addColorStop(0, `rgb(${Math.min(248, r + 6)}, ${Math.min(248, gr + 6)}, ${Math.min(249, b + 5)})`);
+        grad.addColorStop(1, `rgb(${r - 8}, ${gr - 7}, ${b - 6})`);
         g.fillStyle = grad;
         g.fillRect(x0, y0, w, h);
 
-        // Delicate architectural ceramic veining inside each tile
+        // Distinct architectural stone veining inside each tile
         g.save();
         g.beginPath();
         g.rect(x0, y0, w, h);
         g.clip();
-        g.strokeStyle = 'rgba(148, 142, 134, 0.14)';
-        g.lineWidth = 1.6;
-        for (let v = 0; v < 3; v++) {
+        for (let v = 0; v < 4; v++) {
+          g.strokeStyle = v % 2 === 0 ? 'rgba(98, 110, 126, 0.28)' : 'rgba(136, 146, 160, 0.22)';
+          g.lineWidth = v === 0 ? 2.4 : 1.4;
           const sx = x0 + texRand(seed + v * 7) * w;
           const sy = y0 + texRand(seed + v * 11) * h;
           g.beginPath();
-          g.moveTo(sx - 35, sy - 20);
+          g.moveTo(sx - 44, sy - 26);
           g.bezierCurveTo(
-            sx - 10, sy + (texRand(seed + v) - 0.5) * 34,
-            sx + 18, sy - (texRand(seed + v + 2) - 0.5) * 30,
-            sx + 48, sy + 24
+            sx - 12, sy + (texRand(seed + v) - 0.5) * 42,
+            sx + 22, sy - (texRand(seed + v + 2) - 0.5) * 38,
+            sx + 56, sy + 28
           );
           g.stroke();
         }
         // Subtle chamfer highlight along top-left edge of tile
-        g.strokeStyle = 'rgba(255, 255, 255, 0.35)';
-        g.lineWidth = 1.2;
-        g.strokeRect(x0 + 0.6, y0 + 0.6, w - 1.2, h - 1.2);
+        g.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+        g.lineWidth = 1.4;
+        g.strokeRect(x0 + 0.7, y0 + 0.7, w - 1.4, h - 1.4);
         g.restore();
       }
     }
@@ -88,138 +88,133 @@ function initProceduralTextures() {
 
   texCache.tileRoughness = makeCanvasTexture((g, s) => {
     const cw = s / tileGrid;
-    // Matte grout lines (high roughness ~0.90 -> rgb 230)
-    g.fillStyle = '#e6e6e6';
+    // Matte grout lines (high roughness ~0.92 -> rgb 235)
+    g.fillStyle = '#ebebeb';
     g.fillRect(0, 0, s, s);
     for (let ty = 0; ty < tileGrid; ty++) {
       for (let tx = 0; tx < tileGrid; tx++) {
-        // Satin-glossy porcelain surface (roughness ~0.24..0.30 -> rgb 62..76)
-        const v = 64 + Math.round(texRand(tx * 17 + ty * 31) * 12);
+        // Satin porcelain surface (roughness ~0.26..0.34 -> rgb 66..86)
+        const v = 68 + Math.round(texRand(tx * 17 + ty * 31) * 16);
         g.fillStyle = `rgb(${v},${v},${v})`;
-        g.fillRect(tx * cw + 3, ty * cw + 3, cw - 6, cw - 6);
+        g.fillRect(tx * cw + 3.5, ty * cw + 3.5, cw - 7, cw - 7);
       }
     }
   }, 512, 2.5, 2.5, false);
 
   texCache.tileBump = makeCanvasTexture((g, s) => {
     const cw = s / tileGrid;
-    g.fillStyle = '#242424';
+    g.fillStyle = '#1e1e1e';
     g.fillRect(0, 0, s, s);
-    g.fillStyle = '#d8d8d8';
+    g.fillStyle = '#dedede';
     for (let ty = 0; ty < tileGrid; ty++) {
       for (let tx = 0; tx < tileGrid; tx++) {
-        g.fillRect(tx * cw + 3, ty * cw + 3, cw - 6, cw - 6);
+        g.fillRect(tx * cw + 3.5, ty * cw + 3.5, cw - 7, cw - 7);
       }
     }
   }, 512, 2.5, 2.5, false);
 
   /* ------------------------------------------------------------------------
-     2. WARM OAK WOOD FLOOR PLANKS (Phòng ngủ, Sinh hoạt chung, Phòng thờ)
+     2. DEEP WARM WALNUT-OAK WOOD FLOOR PLANKS (Phòng ngủ, Sinh hoạt chung, Phòng thờ)
      ------------------------------------------------------------------------ */
   const woodPlanks = 8;
   texCache.wood = makeCanvasTexture((g, s) => {
     const pw = s / woodPlanks;
-    g.fillStyle = '#8b6a4b';
+    g.fillStyle = '#472c18';
     g.fillRect(0, 0, s, s);
 
     for (let i = 0; i < woodPlanks; i++) {
       const x0 = i * pw;
-      const tone = Math.round((texRand(i * 23 + 5) - 0.5) * 18);
-      const r = 196 + tone, gr = 160 + Math.round(tone * 0.85), b = 122 + Math.round(tone * 0.7);
+      const tone = Math.round((texRand(i * 23 + 5) - 0.5) * 24);
+      // Deep warm roasted walnut-oak contrasting richly against soft grey walls
+      const r = 138 + tone, gr = 92 + Math.round(tone * 0.78), b = 56 + Math.round(tone * 0.55);
       const grad = g.createLinearGradient(x0, 0, x0 + pw, 0);
-      grad.addColorStop(0, `rgb(${r - 6}, ${gr - 5}, ${b - 4})`);
-      grad.addColorStop(0.5, `rgb(${r + 4}, ${gr + 3}, ${b + 2})`);
-      grad.addColorStop(1, `rgb(${r - 8}, ${gr - 7}, ${b - 5})`);
+      grad.addColorStop(0, `rgb(${r - 10}, ${gr - 8}, ${b - 6})`);
+      grad.addColorStop(0.5, `rgb(${r + 8}, ${gr + 6}, ${b + 4})`);
+      grad.addColorStop(1, `rgb(${r - 12}, ${gr - 9}, ${b - 7})`);
       g.fillStyle = grad;
-      g.fillRect(x0 + 1.5, 0, pw - 3, s);
+      g.fillRect(x0 + 1.8, 0, pw - 3.6, s);
 
-      // Organic flowing wood grain lines
-      for (let k = 0; k < 10; k++) {
-        const gx = x0 + 4 + (k / 10) * (pw - 8);
-        const alpha = 0.08 + texRand(i * 41 + k * 13) * 0.12;
-        g.strokeStyle = k % 3 === 0 ? `rgba(82, 49, 24, ${alpha})` : `rgba(128, 86, 48, ${alpha})`;
-        g.lineWidth = 1.0 + texRand(i + k * 7) * 1.1;
+      // Rich organic flowing wood grain lines
+      for (let k = 0; k < 12; k++) {
+        const gx = x0 + 4 + (k / 12) * (pw - 8);
+        const alpha = 0.14 + texRand(i * 41 + k * 13) * 0.16;
+        g.strokeStyle = k % 3 === 0 ? `rgba(42, 22, 9, ${alpha})` : `rgba(82, 46, 22, ${alpha})`;
+        g.lineWidth = 1.1 + texRand(i + k * 7) * 1.3;
         g.beginPath();
         g.moveTo(gx, 0);
-        const wave = (texRand(i * 19 + k) - 0.5) * 6;
+        const wave = (texRand(i * 19 + k) - 0.5) * 7;
         g.bezierCurveTo(gx + wave, s * 0.33, gx - wave, s * 0.66, gx, s);
         g.stroke();
       }
 
       // Staggered plank horizontal end-joint
       const jy = Math.round(((i * 137 + 55) % (s - 64)) + 32);
-      g.fillStyle = 'rgba(62, 38, 19, 0.55)';
-      g.fillRect(x0 + 1, jy, pw - 2, 2.5);
+      g.fillStyle = 'rgba(34, 18, 8, 0.75)';
+      g.fillRect(x0 + 1, jy, pw - 2, 3);
       // Plank seam shadow
-      g.fillStyle = 'rgba(54, 32, 16, 0.42)';
-      g.fillRect(x0, 0, 1.8, s);
+      g.fillStyle = 'rgba(30, 16, 7, 0.65)';
+      g.fillRect(x0, 0, 2.2, s);
     }
   }, 512, 2.2, 2.2, true);
 
   texCache.woodRoughness = makeCanvasTexture((g, s) => {
     const pw = s / woodPlanks;
-    // Matte seams (rgb 235 -> ~0.92 roughness)
-    g.fillStyle = '#ebebeb';
+    g.fillStyle = '#efefef';
     g.fillRect(0, 0, s, s);
     for (let i = 0; i < woodPlanks; i++) {
       const x0 = i * pw;
-      // Satin lacquered oak face (rgb 112..136 -> ~0.44..0.53 roughness)
-      const base = 114 + Math.round(texRand(i * 29 + 1) * 22);
+      const base = 118 + Math.round(texRand(i * 29 + 1) * 24);
       g.fillStyle = `rgb(${base},${base},${base})`;
       g.fillRect(x0 + 2, 0, pw - 4, s);
-      // Subtle grain roughness streaks
-      g.strokeStyle = `rgb(${base + 18},${base + 18},${base + 18})`;
-      g.lineWidth = 1.5;
+      g.strokeStyle = `rgb(${base + 22},${base + 22},${base + 22})`;
+      g.lineWidth = 1.6;
       for (let k = 0; k < 6; k++) {
         const gx = x0 + 5 + (k / 6) * (pw - 10);
         g.beginPath(); g.moveTo(gx, 0); g.lineTo(gx, s); g.stroke();
       }
       const jy = Math.round(((i * 137 + 55) % (s - 64)) + 32);
-      g.fillStyle = '#ececec';
+      g.fillStyle = '#f0f0f0';
       g.fillRect(x0, jy, pw, 3);
     }
   }, 512, 2.2, 2.2, false);
 
   texCache.woodBump = makeCanvasTexture((g, s) => {
     const pw = s / woodPlanks;
-    g.fillStyle = '#9a9a9a';
+    g.fillStyle = '#9e9e9e';
     g.fillRect(0, 0, s, s);
     for (let i = 0; i < woodPlanks; i++) {
-      g.fillStyle = '#222222';
-      g.fillRect(i * pw, 0, 2.5, s);
+      g.fillStyle = '#181818';
+      g.fillRect(i * pw, 0, 2.8, s);
       const jy = Math.round(((i * 137 + 55) % (s - 64)) + 32);
-      g.fillRect(i * pw, jy, pw, 2.5);
+      g.fillRect(i * pw, jy, pw, 2.8);
     }
   }, 512, 2.2, 2.2, false);
 
   /* ------------------------------------------------------------------------
-     3. LIGHT ARCHITECTURAL MARBLE / STONE VEINING (Mặt bếp & WC)
+     3. ARCHITECTURAL MARBLE / STONE VEINING (WC) & DARK CHARCOAL STONE (Mặt bếp & Bàn đảo)
      ------------------------------------------------------------------------ */
   texCache.marble = makeCanvasTexture((g, s) => {
-    // Cool ivory-mist architectural stone base
     const grad = g.createLinearGradient(0, 0, s, s);
-    grad.addColorStop(0, '#eef1f5');
-    grad.addColorStop(0.5, '#e5e9ef');
-    grad.addColorStop(1, '#eceff4');
+    grad.addColorStop(0, '#dde3ea');
+    grad.addColorStop(0.5, '#d2d9e2');
+    grad.addColorStop(1, '#dbe1e8');
     g.fillStyle = grad;
     g.fillRect(0, 0, s, s);
 
-    // Soft cloudy mineral patches
     for (let p = 0; p < 24; p++) {
       const px = texRand(p * 13 + 1) * s;
       const py = texRand(p * 29 + 2) * s;
       const rad = 36 + texRand(p * 7) * 85;
       const rg = g.createRadialGradient(px, py, 2, px, py, rad);
-      rg.addColorStop(0, 'rgba(182, 192, 206, 0.16)');
-      rg.addColorStop(1, 'rgba(182, 192, 206, 0)');
+      rg.addColorStop(0, 'rgba(130, 144, 162, 0.22)');
+      rg.addColorStop(1, 'rgba(130, 144, 162, 0)');
       g.fillStyle = rg;
       g.fillRect(px - rad, py - rad, rad * 2, rad * 2);
     }
 
-    // Fine organic marble veins
-    for (let v = 0; v < 14; v++) {
-      g.strokeStyle = v % 3 === 0 ? 'rgba(100, 116, 139, 0.22)' : 'rgba(148, 163, 184, 0.16)';
-      g.lineWidth = v % 4 === 0 ? 2.2 : 1.1;
+    for (let v = 0; v < 16; v++) {
+      g.strokeStyle = v % 3 === 0 ? 'rgba(71, 85, 105, 0.30)' : 'rgba(100, 116, 139, 0.22)';
+      g.lineWidth = v % 4 === 0 ? 2.4 : 1.2;
       g.beginPath();
       let vx = texRand(v * 31) * s;
       let vy = texRand(v * 17) * s;
@@ -232,10 +227,9 @@ function initProceduralTextures() {
       g.stroke();
     }
 
-    // Subtle micro-grout lines for bathroom tile look (2x2 large marble slabs)
     const half = s / 2;
-    g.strokeStyle = 'rgba(120, 134, 152, 0.26)';
-    g.lineWidth = 2;
+    g.strokeStyle = 'rgba(71, 85, 105, 0.38)';
+    g.lineWidth = 2.5;
     g.beginPath();
     g.moveTo(half, 0); g.lineTo(half, s);
     g.moveTo(0, half); g.lineTo(s, half);
@@ -243,16 +237,15 @@ function initProceduralTextures() {
   }, 512, 2, 2, true);
 
   texCache.marbleRoughness = makeCanvasTexture((g, s) => {
-    // Polished-satin stone face (rgb 48..64 -> ~0.19..0.25 roughness so RoomEnvironment gleams subtly)
-    g.fillStyle = '#383838';
+    g.fillStyle = '#404040';
     g.fillRect(0, 0, s, s);
     for (let p = 0; p < 18; p++) {
       const px = texRand(p * 13 + 1) * s;
       const py = texRand(p * 29 + 2) * s;
       const rad = 30 + texRand(p * 7) * 70;
       const rg = g.createRadialGradient(px, py, 2, px, py, rad);
-      rg.addColorStop(0, 'rgba(92, 92, 92, 0.4)');
-      rg.addColorStop(1, 'rgba(56, 56, 56, 0)');
+      rg.addColorStop(0, 'rgba(98, 98, 98, 0.4)');
+      rg.addColorStop(1, 'rgba(64, 64, 64, 0)');
       g.fillStyle = rg;
       g.fillRect(px - rad, py - rad, rad * 2, rad * 2);
     }
@@ -269,13 +262,66 @@ function initProceduralTextures() {
     g.fillStyle = '#c8c8c8';
     g.fillRect(0, 0, s, s);
     const half = s / 2;
-    g.strokeStyle = '#303030';
+    g.strokeStyle = '#282828';
     g.lineWidth = 3;
     g.beginPath();
     g.moveTo(half, 0); g.lineTo(half, s);
     g.moveTo(0, half); g.lineTo(s, half);
     g.stroke();
   }, 512, 2, 2, false);
+
+  // Dark Charcoal-Graphite Veined Stone for Kitchen Countertop, Island & Vanity Top!
+  texCache.darkStone = makeCanvasTexture((g, s) => {
+    const grad = g.createLinearGradient(0, 0, s, s);
+    grad.addColorStop(0, '#363d48');
+    grad.addColorStop(0.5, '#2a303a');
+    grad.addColorStop(1, '#323944');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, s, s);
+
+    for (let p = 0; p < 22; p++) {
+      const px = texRand(p * 17 + 4) * s;
+      const py = texRand(p * 37 + 9) * s;
+      const rad = 32 + texRand(p * 9) * 80;
+      const rg = g.createRadialGradient(px, py, 2, px, py, rad);
+      rg.addColorStop(0, 'rgba(84, 96, 114, 0.24)');
+      rg.addColorStop(1, 'rgba(42, 48, 58, 0)');
+      g.fillStyle = rg;
+      g.fillRect(px - rad, py - rad, rad * 2, rad * 2);
+    }
+
+    // Fine pale quartz/marble veins across dark slate stone
+    for (let v = 0; v < 14; v++) {
+      g.strokeStyle = v % 3 === 0 ? 'rgba(226, 232, 240, 0.30)' : 'rgba(176, 188, 204, 0.18)';
+      g.lineWidth = v % 4 === 0 ? 1.8 : 0.95;
+      g.beginPath();
+      let vx = texRand(v * 41) * s;
+      let vy = texRand(v * 23) * s;
+      g.moveTo(vx, vy);
+      for (let seg = 0; seg < 6; seg++) {
+        vx += (texRand(v * 13 + seg * 7) - 0.32) * 105;
+        vy += (texRand(v * 21 + seg * 5) - 0.35) * 90;
+        g.lineTo(vx, vy);
+      }
+      g.stroke();
+    }
+  }, 512, 1.5, 1.5, true);
+
+  texCache.darkStoneRoughness = makeCanvasTexture((g, s) => {
+    // Sleek honed dark granite/quartz (roughness ~0.22..0.30 -> rgb 56..78)
+    g.fillStyle = '#424242';
+    g.fillRect(0, 0, s, s);
+    for (let p = 0; p < 16; p++) {
+      const px = texRand(p * 17 + 4) * s;
+      const py = texRand(p * 37 + 9) * s;
+      const rad = 28 + texRand(p * 9) * 65;
+      const rg = g.createRadialGradient(px, py, 2, px, py, rad);
+      rg.addColorStop(0, 'rgba(92, 92, 92, 0.38)');
+      rg.addColorStop(1, 'rgba(66, 66, 66, 0)');
+      g.fillStyle = rg;
+      g.fillRect(px - rad, py - rad, rad * 2, rad * 2);
+    }
+  }, 512, 1.5, 1.5, false);
 
   // Alias `wc` to `marble` for backward compatibility
   texCache.wc = texCache.marble;

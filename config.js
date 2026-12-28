@@ -13,106 +13,134 @@ const W = 1080;
 const H = 1920;
 const TRANS_DUR = 0.42;
 
-const GEMINI_DEFAULT_MODEL = 'gemini-3.6-flash';
+const GEMINI_DEFAULT_MODEL = 'gemini-2.5-flash';
 const GEMINI_MODEL_FALLBACKS = [
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
+  'gemini-2.0-flash',
+  'gemini-2.0-flash-lite',
   'gemini-3.6-flash',
-  'gemini-3.5-flash-lite',
-  'gemini-3.8-flash',
-  'gemini-2.5-flash-lite'
+  'gemini-3.5-flash-lite'
 ];
+
+const HERO_GOLD = '#F5C451';
+const WALL_CUT_CAP_HEX = 0x1e242c;
 
 const THEMES = {
   amber_arch: {
     name: 'Xám Xanh Kiến Trúc (Chuẩn)',
-    bgCenter: '#33455c',
-    bgMid: '#1e2c3e',
-    bgEdge: '#0d1522',
-    bgTop: '#243447',
-    bgBot: '#131d2c',
-    accent: '#e0a96d',
-    accent2: '#f7dec0',
-    accentHex: 0xe0a96d,
-    accent2Hex: 0xf7dec0,
-    wallHex: 0xf5f2ec,
-    wallTrimHex: 0x525b68,
-    roofHex: 0x333c48,
-    plinthHex: 0xcbd5e1,
-    glow: 'rgba(148, 197, 255, 0.16)',
+    bgCenter: '#2e4056',
+    bgMid: '#1b2839',
+    bgEdge: '#0b121e',
+    bgTop: '#223245',
+    bgBot: '#101928',
+    accent: '#F5C451',
+    accent2: '#FCE4A6',
+    accentHex: 0xf5c451,
+    accent2Hex: 0xfce4a6,
+    wallHex: 0xd8dde3,
+    wallTrimHex: 0x3b4452,
+    wallCapHex: 0x1e242c,
+    roofHex: 0x2b3440,
+    plinthHex: 0xb7c2d0,
+    glow: 'rgba(148, 197, 255, 0.14)',
     badgeBg: '#b45309',
-    pillBg: 'rgba(15, 23, 42, 0.90)',
-    ctaBg: '#f5b963',
+    pillBg: 'rgba(11, 18, 32, 0.72)',
+    ctaBg: '#F5C451',
     ctaText: '#0b1120',
-    gridLine: 'rgba(203, 213, 225, 0.045)'
+    gridLine: 'rgba(203, 213, 225, 0.04)'
   },
   emerald_modern: {
     name: 'Xanh Rêu Studio (Biệt thự)',
-    bgCenter: '#2a4142',
-    bgMid: '#192b2e',
-    bgEdge: '#0b1518',
-    bgTop: '#1f3436',
-    bgBot: '#101d20',
+    bgCenter: '#263c3d',
+    bgMid: '#16272a',
+    bgEdge: '#0a1316',
+    bgTop: '#1d3133',
+    bgBot: '#0e1a1d',
     accent: '#6bb88b',
     accent2: '#c1ebd1',
     accentHex: 0x6bb88b,
     accent2Hex: 0xc1ebd1,
-    wallHex: 0xf4f6f4,
-    wallTrimHex: 0x42594e,
-    roofHex: 0x2c3c35,
-    plinthHex: 0xcbd8d4,
-    glow: 'rgba(107, 184, 139, 0.16)',
+    wallHex: 0xd6ddd8,
+    wallTrimHex: 0x364a41,
+    wallCapHex: 0x1d2622,
+    roofHex: 0x26352e,
+    plinthHex: 0xb6c5c0,
+    glow: 'rgba(107, 184, 139, 0.14)',
     badgeBg: '#0f766e',
-    pillBg: 'rgba(12, 24, 24, 0.90)',
+    pillBg: 'rgba(10, 21, 21, 0.72)',
     ctaBg: '#6bb88b',
     ctaText: '#071310',
-    gridLine: 'rgba(203, 225, 218, 0.045)'
+    gridLine: 'rgba(203, 225, 218, 0.04)'
   },
   blueprint_cyan: {
     name: 'Xanh Thép Hiện Đại',
-    bgCenter: '#324a66',
-    bgMid: '#1d2f46',
-    bgEdge: '#0c1624',
-    bgTop: '#243952',
-    bgBot: '#111d2e',
+    bgCenter: '#2d445f',
+    bgMid: '#1a2b41',
+    bgEdge: '#0b1421',
+    bgTop: '#21354d',
+    bgBot: '#0f1a2a',
     accent: '#60a5fa',
     accent2: '#dbeafe',
     accentHex: 0x60a5fa,
     accent2Hex: 0xdbeafe,
-    wallHex: 0xf3f5f8,
-    wallTrimHex: 0x475569,
-    roofHex: 0x2b3646,
-    plinthHex: 0xcbd5e1,
-    glow: 'rgba(96, 165, 250, 0.18)',
+    wallHex: 0xd6dce5,
+    wallTrimHex: 0x3b485a,
+    wallCapHex: 0x1b2330,
+    roofHex: 0x263140,
+    plinthHex: 0xb6c3d2,
+    glow: 'rgba(96, 165, 250, 0.15)',
     badgeBg: '#1d4ed8',
-    pillBg: 'rgba(15, 23, 42, 0.90)',
+    pillBg: 'rgba(12, 20, 36, 0.72)',
     ctaBg: '#60a5fa',
     ctaText: '#09111f',
-    gridLine: 'rgba(191, 219, 254, 0.05)'
+    gridLine: 'rgba(191, 219, 254, 0.045)'
   },
   crimson_sale: {
     name: 'Gỗ Ấm Cao Cấp',
-    bgCenter: '#3b3c4a',
-    bgMid: '#242735',
-    bgEdge: '#10141f',
-    bgTop: '#2d2f3e',
-    bgBot: '#151824',
-    accent: '#d9915b',
+    bgCenter: '#363745',
+    bgMid: '#202330',
+    bgEdge: '#0e121c',
+    bgTop: '#282a38',
+    bgBot: '#131621',
+    accent: '#F5C451',
     accent2: '#fae0c8',
-    accentHex: 0xd9915b,
+    accentHex: 0xf5c451,
     accent2Hex: 0xfae0c8,
-    wallHex: 0xf6f2ec,
-    wallTrimHex: 0x6b5240,
-    roofHex: 0x3b2f28,
-    plinthHex: 0xd6d3d1,
-    glow: 'rgba(217, 145, 91, 0.16)',
+    wallHex: 0xdcd7d0,
+    wallTrimHex: 0x574437,
+    wallCapHex: 0x221d1a,
+    roofHex: 0x332822,
+    plinthHex: 0xc2beb8,
+    glow: 'rgba(245, 196, 81, 0.14)',
     badgeBg: '#9a3412',
-    pillBg: 'rgba(20, 22, 32, 0.90)',
-    ctaBg: '#e59a5e',
+    pillBg: 'rgba(18, 20, 30, 0.72)',
+    ctaBg: '#F5C451',
     ctaText: '#140f0d',
-    gridLine: 'rgba(226, 232, 240, 0.045)'
+    gridLine: 'rgba(226, 232, 240, 0.04)'
   }
 };
 
 const DEFAULT_TAT_LOGO_PATH = 'tat-logo.png';
+
+// Built-in architectural perspective interior photos (same-origin assets/rooms/*.jpg -> zero CORS taint on MP4 export!)
+const DEFAULT_ROOM_PHOTO_PATHS = {
+  living:   'assets/rooms/living.jpg',
+  kitchen:  'assets/rooms/kitchen.jpg',
+  master:   'assets/rooms/bedroom1.jpg',
+  bedroom1: 'assets/rooms/bedroom1.jpg',
+  bedroom2: 'assets/rooms/bedroom2.jpg',
+  bedroom3: 'assets/rooms/bedroom3.jpg',
+  wc1:      'assets/rooms/wc.jpg',
+  wc2:      'assets/rooms/wc.jpg',
+  common:   'assets/rooms/altar.jpg',
+  terrace:  'assets/rooms/terrace.jpg'
+};
+
+const MAX_FEATURED_ROOM_PHOTOS = 4;
+const FEATURED_PHOTO_PRIORITY = [
+  'living', 'kitchen', 'bedroom1', 'master', 'bedroom2', 'bedroom3', 'terrace', 'common', 'wc1', 'wc2'
+];
 
 const ROOM_PHOTO_SLOTS = [
   { key: 'living',   label: 'Phòng khách' },
@@ -121,12 +149,12 @@ const ROOM_PHOTO_SLOTS = [
   { key: 'bedroom1', label: 'Phòng ngủ 1' },
   { key: 'bedroom2', label: 'Phòng ngủ 2' },
   { key: 'bedroom3', label: 'Phòng ngủ 3' },
-  { key: 'parking',  label: 'Sân đậu xe' },
-  { key: 'koi_pond', label: 'Hồ cá Koi' },
-  { key: 'backyard', label: 'Sân sau' },
   { key: 'wc1',      label: 'Nhà tắm / WC' },
   { key: 'common',   label: 'Phòng thờ' },
-  { key: 'terrace',  label: 'Ban công / Sân thượng' }
+  { key: 'terrace',  label: 'Ban công / Sân thượng' },
+  { key: 'parking',  label: 'Sân đậu xe' },
+  { key: 'backyard', label: 'Sân sau' },
+  { key: 'koi_pond', label: 'Hồ cá Koi' }
 ];
 
 // Procedural PBR material assignment:
@@ -421,6 +449,7 @@ const state = {
     items: ['Phần thô: 1,1 Tỷ', 'Hoàn thiện: 650 Triệu', 'Nội thất: 350 Triệu']
   },
   roomPhotos: {},
+  featuredPhotoKeys: [], // Auto-populated up to MAX_FEATURED_ROOM_PHOTOS (4) standout rooms to keep frames crisp!
   bgmBuffer: null,
   bgmFileName: '',
   bgmVolume: 0.16,

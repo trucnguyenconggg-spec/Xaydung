@@ -8,8 +8,8 @@
   <title>Nhà 3D AI Studio v14.0 — Dán Lời Thoại → Tự Dựng Video Nhà 3D Chuẩn Kiến Trúc</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@500;600;700;800;900&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=14.1" />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@500;600;700;800;900&family=Montserrat:wght@700;800;900&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css?v=14.2" />
   <script type="importmap">
   {
     "imports": {
@@ -28,7 +28,7 @@
           <span class="brand-dot"></span>
         </div>
         <div>
-          <h1>NHÀ 3D AI STUDIO <span class="ver-tag">v14.0 • VOICEOVER-TO-3D • PBR STUDIO</span></h1>
+          <h1>NHÀ 3D AI STUDIO <span class="ver-tag">v14.2 • VOICEOVER-TO-3D • PBR STUDIO</span></h1>
           <p>Chỉ cần dán lời thoại → AI tự dựng nhà 3D, luồng gió, tia nắng giếng trời, trục WC, bảng dự toán &amp; xuất MP4 9:16 chuẩn TikTok</p>
         </div>
       </div>
@@ -182,7 +182,7 @@
           <div class="card hero-card studio-voice-card">
             <div class="card-head">
               <h2>Bước 1: Dán Lời Thoại Tiếng Việt → Tự Dựng Video Nhà 3D</h2>
-              <span id="aiReaderBadge" class="mini-badge">Gemini JSON Ready</span>
+              <span id="aiReaderBadge" class="mini-badge">AI Sẵn Sàng</span>
             </div>
 
             <div class="api-bar">
@@ -194,12 +194,12 @@
                 </div>
               </div>
               <div class="api-model-col">
-                <label class="field-lbl" for="geminiModelSelect">Model Gemini ổn định</label>
+                <label class="field-lbl" for="geminiModelSelect">Model AI (tự thử lại &amp; dự phòng 503)</label>
                 <select id="geminiModelSelect">
-                  <option value="gemini-3.6-flash" selected>gemini-3.6-flash (Ổn định • Chuẩn JSON 3D)</option>
-                  <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Ổn định • Siêu nhanh)</option>
-                  <option value="gemini-3.8-flash">gemini-3.8-flash (Mới nhất)</option>
-                  <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (Key cũ dự phòng)</option>
+                  <option value="gemini-2.5-flash" selected>gemini-2.5-flash (Ổn định • Chuẩn JSON &amp; Giọng)</option>
+                  <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (Dự phòng siêu nhanh • Ít 503)</option>
+                  <option value="gemini-2.0-flash">gemini-2.0-flash (Dự phòng ổn định)</option>
+                  <option value="gemini-3.6-flash">gemini-3.6-flash (Thế hệ mới)</option>
                 </select>
               </div>
             </div>
@@ -664,15 +664,15 @@
       console.warn('Một số addon Three.js chưa nạp được, chuyển sang chế độ nhẹ:', err);
     }
     const modules = [
-      'config.js?v=14.1',
-      'textures-procedural.js?v=14.1',
-      'arch-effects3d.js?v=14.1',
-      'engine3d.js?v=14.1',
-      'compositor.js?v=14.1',
-      'audio-sfx.js?v=14.1',
-      'ai-voice-director.js?v=14.1',
-      'ai-exporter.js?v=14.1',
-      'main.js?v=14.1'
+      'config.js?v=14.2',
+      'textures-procedural.js?v=14.2',
+      'arch-effects3d.js?v=14.2',
+      'engine3d.js?v=14.2',
+      'compositor.js?v=14.2',
+      'audio-sfx.js?v=14.2',
+      'ai-voice-director.js?v=14.2',
+      'ai-exporter.js?v=14.2',
+      'main.js?v=14.2'
     ];
     for (const src of modules) {
       await new Promise((resolve, reject) => {

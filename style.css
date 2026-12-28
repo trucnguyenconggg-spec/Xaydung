@@ -501,3 +501,57 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
 }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* Step 2 Interactive Room Chips with 1-Tap Perspective Photo Override */
+.ai-floor-row {
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 5px 0; border-bottom: 1px dashed rgba(148, 163, 184, 0.14);
+}
+.ai-floor-row:last-child { border-bottom: none; }
+.ai-floor-lbl {
+  flex: 0 0 54px; font-size: 11px; font-weight: 800; color: #F5C451;
+  padding-top: 5px; letter-spacing: 0.02em;
+}
+.ai-room-chips { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; }
+.ai-room-chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 6px 3px 4px; border-radius: 9px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  font-size: 11px; color: #e2e8f0;
+  transition: border-color 0.16s, background 0.16s, box-shadow 0.16s;
+}
+.ai-room-chip.is-featured {
+  border-color: rgba(245, 196, 81, 0.72);
+  background: rgba(245, 196, 81, 0.11);
+  box-shadow: 0 0 0 1px rgba(245, 196, 81, 0.18);
+}
+.ai-room-thumb {
+  width: 24px; height: 18px; border-radius: 4px; object-fit: cover;
+  border: 1px solid rgba(255, 255, 255, 0.24); flex-shrink: 0;
+}
+.ai-room-name { font-weight: 700; white-space: nowrap; }
+.ai-room-star-btn, .ai-room-cam-btn, .ai-room-reset-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; border-radius: 5px; border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(30, 41, 59, 0.78); color: #94a3b8;
+  font-size: 11px; line-height: 1; cursor: pointer; padding: 0;
+  transition: all 0.14s;
+}
+.ai-room-star-btn.active {
+  color: #F5C451; border-color: rgba(245, 196, 81, 0.65); background: rgba(245, 196, 81, 0.18);
+}
+.ai-room-cam-btn:hover, .ai-room-star-btn:hover, .ai-room-reset-btn:hover {
+  border-color: #F5C451; color: #fff; background: rgba(245, 196, 81, 0.25);
+}
+.ai-photo-cap-note {
+  font-size: 11px; color: #cbd5e1; margin: 6px 0 4px;
+  padding: 6px 9px; border-radius: 8px;
+  background: rgba(245, 196, 81, 0.08);
+  border: 1px solid rgba(245, 196, 81, 0.22);
+}
+.room-photo-slot.is-featured {
+  border-color: rgba(245, 196, 81, 0.72);
+  box-shadow: 0 0 0 1px rgba(245, 196, 81, 0.20);
+}
+

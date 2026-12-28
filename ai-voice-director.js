@@ -23,18 +23,18 @@ async function discoverLiveGeminiModels(apiKey) {
       .map(m => String(m.name || '').replace(/^models\//, ''))
       .filter(name => /^gemini-/i.test(name) && !/embedding|tts|image|imagen|veo|live|audio-preview|transcribe/i.test(name));
 
-    // Prioritize stable newest Flash models first for fast accurate JSON
+    // Prioritize stable fast Flash / Flash-Lite models for reliable JSON & audio alignment
     usable.sort((a, b) => {
       const score = n => {
         let s = 0;
         if (/flash/i.test(n)) s += 50;
-        if (/3\.8/.test(n)) s += 30;
-        else if (/3\.6/.test(n)) s += 28;
+        if (/^gemini-2\.5-flash$/i.test(n)) s += 36;
+        else if (/^gemini-2\.5-flash-lite$/i.test(n)) s += 34;
+        else if (/^gemini-2\.0-flash$/i.test(n)) s += 30;
+        else if (/^gemini-3\.6-flash$/i.test(n)) s += 28;
         else if (/3\.5-flash-lite/.test(n)) s += 26;
-        else if (/3\.5/.test(n)) s += 24;
-        else if (/2\.5-flash-lite/.test(n)) s += 20;
-        else if (/2\.5-flash/.test(n)) s += 18;
-        if (/preview|exp/i.test(n)) s -= 10;
+        else if (/2\.5/.test(n)) s += 24;
+        if (/preview|exp/i.test(n)) s -= 12;
         return s;
       };
       return score(b) - score(a);
@@ -67,11 +67,16 @@ function safeParseGeminiJson(rawText) {
   }
 }
 
-async function callGeminiJsonApi({ apiKey, model, systemInstruction, parts, temperature = 0.15, onStatus }) {
+const geminiDelayMs = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+async function callGeminiJsonApi({ apiKey, model, systemInstruction, parts, temperature = 0.15, onStatus, retryDelayMs = 2000 }) {
   const key = String(apiKey || '').trim();
   if (!key) throw new Error('Thiếu Gemini API Key');
 
-  const baseCandidates = [model, ...(typeof GEMINI_MODEL_FALLBACKS !== 'undefined' ? GEMINI_MODEL_FALLBACKS : ['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-2.5-flash-lite'])]
+  const fallbackPool = (typeof GEMINI_MODEL_FALLBACKS !== 'undefined' && Array.isArray(GEMINI_MODEL_FALLBACKS))
+    ? GEMINI_MODEL_FALLBACKS
+    : ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.0-flash-lite', 'gemini-3.6-flash'];
+  const baseCandidates = [model, ...fallbackPool]
     .filter((v, idx, arr) => v && arr.indexOf(v) === idx);
 
   const payloadObj = {
@@ -88,55 +93,111 @@ async function callGeminiJsonApi({ apiKey, model, systemInstruction, parts, temp
 
   let triedDiscovery = false;
   let lastErr = '';
+  const attemptsLog = [];
 
   for (let i = 0; i < baseCandidates.length; i++) {
     const m = baseCandidates[i];
     if (i > 0 && typeof onStatus === 'function') {
-      onStatus(`⏳ Model trước không khả dụng, tự động chuyển sang <b>${m}</b>...`);
+      onStatus(`🔄 Tự động chuyển sang model dự phòng <b>${m}</b>...`);
     }
+
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(key)}`;
-    const resp = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: payloadBody
-    });
+    let shouldTryNextModel = false;
 
-    if (resp.ok) {
-      const data = await resp.json();
-      const cand = data && data.candidates && data.candidates[0];
-      const partsOut = cand && cand.content && cand.content.parts ? cand.content.parts : [];
-      const text = partsOut.map(p => p.text || '').join('').trim();
-      if (!text) throw new Error(`Model ${m} trả về phản hồi rỗng.`);
-      const parsed = safeParseGeminiJson(text);
-      return { parsed, modelUsed: m };
+    // Each model gets 1 initial try + 1 automatic retry after 2 seconds on 503/429/5xx/network hiccups!
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      let resp = null;
+      let netErr = null;
+      try {
+        resp = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: payloadBody
+        });
+      } catch (fe) {
+        netErr = fe;
+      }
+
+      if (netErr) {
+        attemptsLog.push(`${m}#${attempt}:network`);
+        lastErr = `Lỗi mạng (${m}): ${netErr.message || netErr}`;
+        if (attempt === 1) {
+          if (typeof onStatus === 'function') {
+            onStatus(`⏳ Kết nối tới <b>${m}</b> bị gián đoạn, tự động thử lại sau 2 giây...`);
+          }
+          await geminiDelayMs(retryDelayMs);
+          continue;
+        }
+        shouldTryNextModel = true;
+        break;
+      }
+
+      if (resp.ok) {
+        const data = await resp.json();
+        const cand = data && data.candidates && data.candidates[0];
+        const partsOut = cand && cand.content && cand.content.parts ? cand.content.parts : [];
+        const text = partsOut.map(p => p.text || '').join('').trim();
+        if (!text) {
+          attemptsLog.push(`${m}#${attempt}:empty`);
+          lastErr = `Model ${m} trả về phản hồi rỗng.`;
+          if (attempt === 1) {
+            await geminiDelayMs(retryDelayMs);
+            continue;
+          }
+          shouldTryNextModel = true;
+          break;
+        }
+        const parsed = safeParseGeminiJson(text);
+        attemptsLog.push(`${m}#${attempt}:ok`);
+        return { parsed, modelUsed: m, attemptsLog };
+      }
+
+      const errTxt = await resp.text();
+      attemptsLog.push(`${m}#${attempt}:${resp.status}`);
+      lastErr = `HTTP ${resp.status} (${m}): ${errTxt.slice(0, 220)}`;
+
+      // Auth / permission errors fail fast immediately
+      if (resp.status === 401 || resp.status === 403) {
+        throw new Error(`API Key không hợp lệ hoặc bị giới hạn quyền (${resp.status}).`);
+      }
+
+      // 503 (Overloaded/Unavailable), 429 (Rate limit/Quota), 500/502/504 -> retry 1x after 2s, then fallback to next model!
+      if (resp.status === 503 || resp.status === 429 || resp.status === 500 || resp.status === 502 || resp.status === 504) {
+        if (attempt === 1) {
+          const reason = resp.status === 503 ? 'đang quá tải (503)' : (resp.status === 429 ? 'chạm giới hạn tốc độ (429)' : `tạm lỗi (${resp.status})`);
+          if (typeof onStatus === 'function') {
+            onStatus(`⏳ Model <b>${m}</b> ${reason}, tự động thử lại sau 2 giây...`);
+          }
+          await geminiDelayMs(retryDelayMs);
+          continue;
+        }
+        shouldTryNextModel = true;
+        break;
+      }
+
+      // 404 or unsupported model -> append suggested or live-discovered models and move immediately to next model
+      if (resp.status === 404 || /not found|not supported/i.test(errTxt)) {
+        const sug = errTxt.match(/models\/(gemini-[a-zA-Z0-9._-]+)/);
+        if (sug && sug[1] && !baseCandidates.includes(sug[1])) {
+          baseCandidates.splice(i + 1, 0, sug[1]);
+        }
+        shouldTryNextModel = true;
+        break;
+      }
+
+      // Other 400 bad request errors: do not spin forever
+      throw new Error(lastErr);
     }
 
-    const errTxt = await resp.text();
-    lastErr = `HTTP ${resp.status} (${m}): ${errTxt.slice(0, 220)}`;
-
-    // If 404 or model not found/supported, append suggested model or live ListModels discovery
-    if (resp.status === 404 || /not found|not supported/i.test(errTxt)) {
-      const sug = errTxt.match(/models\/(gemini-[a-zA-Z0-9._-]+)/);
-      if (sug && sug[1] && !baseCandidates.includes(sug[1])) {
-        baseCandidates.splice(i + 1, 0, sug[1]);
-      }
+    if (shouldTryNextModel) {
       if (i === baseCandidates.length - 1 && !triedDiscovery) {
         triedDiscovery = true;
-        if (typeof onStatus === 'function') onStatus('⏳ Đang tự dò danh sách model khả dụng cho API Key của bạn...');
+        if (typeof onStatus === 'function') onStatus('⏳ Đang tự dò thêm model dự phòng khả dụng cho API Key của bạn...');
         const liveModels = await discoverLiveGeminiModels(key);
         liveModels.forEach(lm => {
           if (!baseCandidates.includes(lm)) baseCandidates.push(lm);
         });
       }
-      continue;
-    }
-
-    // For 400/401/403/429 fail fast with clear message
-    if (resp.status === 401 || resp.status === 403) {
-      throw new Error(`API Key không hợp lệ hoặc bị giới hạn quyền (${resp.status}).`);
-    }
-    if (resp.status === 429) {
-      // Try next lighter model on quota limit
       continue;
     }
     break;
@@ -386,6 +447,26 @@ function applyAiVoice3DResult(parsed, originalVoiceover) {
     }
   }
 
+  // Cross-floor strict bedroom deduplication (ensures Phòng ngủ 1, 2, 3 NEVER duplicate keys, names, or photos!)
+  const usedBedKeys = new Set();
+  const bedOrder = ['bedroom1', 'bedroom2', 'bedroom3', 'master'];
+  for (let f = 1; f <= fl; f++) {
+    const rms = state.floorLayouts[f] || [];
+    rms.forEach(r => {
+      if (r.key === 'master' || r.key === 'bedroom1' || r.key === 'bedroom2' || r.key === 'bedroom3') {
+        if (usedBedKeys.has(r.key)) {
+          const nextFree = bedOrder.find(bk => !usedBedKeys.has(bk));
+          if (nextFree) {
+            r.key = nextFree;
+            const numMatch = nextFree.match(/bedroom(\d)/);
+            r.label = numMatch ? `Phòng ngủ ${numMatch[1]}` : 'Phòng ngủ Master';
+          }
+        }
+        usedBedKeys.add(r.key);
+      }
+    });
+  }
+
   // 5. Scenes with effects + exact speech-synced guardrails
   const rawScenes = Array.isArray(parsed.scenes) ? parsed.scenes : [];
   if (!rawScenes.length) {
@@ -431,8 +512,9 @@ function applyAiVoice3DResult(parsed, originalVoiceover) {
   setVal('nextTopicInput', state.nextTopic);
   setChk('chkArchFxAuto', true);
 
-  // Rebuild 3D model + Architectural Analysis Effects + Timeline + Preview
+  // Rebuild 3D model + Architectural Analysis Effects + Auto-assign 3–4 Featured Photos + Timeline + Preview
   rebuildParametricHouse();
+  if (typeof syncFeaturedRoomPhotoKeys === 'function') syncFeaturedRoomPhotoKeys(true);
   updateBuilderSummary();
   updateHookButtonsUI();
   updateEndingButtonsUI();
@@ -443,16 +525,15 @@ function applyAiVoice3DResult(parsed, originalVoiceover) {
   }
   renderSceneEditorList();
   renderAiBuildSummary();
+  if (typeof renderRoomPhotoGrid === 'function') renderRoomPhotoGrid();
   selectSceneForEdit(0, true);
 }
 
 function renderAiBuildSummary() {
   if (!dom.aiBuildSummary) return;
-  const floorSummaries = [];
-  for (let f = 1; f <= state.floors; f++) {
-    const rms = getRoomsForFloor(f).map(r => r.label).join(' · ');
-    floorSummaries.push(`<div><b>Tầng ${f}:</b> ${rms}</div>`);
-  }
+  const cap = typeof MAX_FEATURED_ROOM_PHOTOS !== 'undefined' ? MAX_FEATURED_ROOM_PHOTOS : 4;
+  const featuredSet = new Set(Array.isArray(state.featuredPhotoKeys) ? state.featuredPhotoKeys : []);
+
   const fxCount = {
     airflow: state.scenes.filter(s => s.effects && s.effects.airflow).length,
     sunbeams: state.scenes.filter(s => s.effects && s.effects.sunbeams).length,
@@ -472,11 +553,83 @@ function renderAiBuildSummary() {
       <div class="ai-sum-pill">📐 <b>${state.landWidth}×${state.landDepth}m</b> • ${state.floors} Tầng</div>
       <div class="ai-sum-pill">🎬 <b>${state.scenes.length} cảnh</b> (${state.totalDuration.toFixed(1)}s)</div>
       <div class="ai-sum-pill">🏷️ Mã nhà: <b>[${state.houseCode}]</b></div>
+      <div class="ai-sum-pill">🖼️ Thẻ phối cảnh: <b>${featuredSet.size}/${cap}</b></div>
     </div>
-    <div class="ai-sum-floors">${floorSummaries.join('')}</div>
+    <div id="aiSummaryFloorsWrap" class="ai-sum-floors"></div>
+    <div class="ai-photo-cap-note">💡 Đã tự gán ảnh <b>Phối Cảnh Thực Tế</b> mặc định cho tối đa <b>${cap} khu vực nổi bật</b> (★ sáng vàng). Bấm <b>★</b> để bật/tắt hoặc bấm <b>📷</b> cạnh mỗi phòng để thay ảnh từ máy trong 1 chạm.</div>
     <div class="ai-sum-meta"><b>Hiệu ứng 3D tự động:</b> ${fxBadges.length ? fxBadges.join(' · ') : 'Sẵn sàng bật thủ công hoặc theo từ khóa thoại'}</div>
     <div class="ai-sum-meta"><b>Dự toán trích xuất:</b> ${costLine}</div>
   `;
+
+  const wrap = dom.aiBuildSummary.querySelector('#aiSummaryFloorsWrap');
+  if (!wrap) return;
+
+  for (let f = 1; f <= state.floors; f++) {
+    const row = document.createElement('div');
+    row.className = 'ai-floor-row';
+    const lblEl = document.createElement('div');
+    lblEl.className = 'ai-floor-lbl';
+    lblEl.textContent = `Tầng ${f}`;
+    row.appendChild(lblEl);
+
+    const chips = document.createElement('div');
+    chips.className = 'ai-room-chips';
+
+    const rooms = getRoomsForFloor(f);
+    rooms.forEach(rm => {
+      const k = rm.key;
+      const entry = (state.roomPhotos && state.roomPhotos[k]) ||
+        (k === 'wc2' && state.roomPhotos && state.roomPhotos.wc1) || null;
+      const isFeat = featuredSet.has(k);
+      const isCustom = !!(state.roomPhotos && state.roomPhotos[k] && state.roomPhotos[k].isCustom);
+
+      const chip = document.createElement('div');
+      chip.className = `ai-room-chip ${isFeat ? 'is-featured' : ''} ${isCustom ? 'is-custom' : ''}`;
+      chip.dataset.roomKey = k;
+
+      const thumbHtml = (entry && entry.thumbUrl)
+        ? `<img src="${entry.thumbUrl}" alt="${rm.label}" class="ai-room-thumb" />`
+        : '';
+
+      chip.innerHTML = `
+        ${thumbHtml}
+        <span class="ai-room-name">${rm.label}</span>
+        <button type="button" class="ai-room-star-btn ${isFeat ? 'active' : ''}" title="${isFeat ? 'Đang bật thẻ Phối Cảnh Thực Tế (bấm để tắt)' : 'Bật thẻ Phối Cảnh Thực Tế (tối đa 4 phòng)'}">${isFeat ? '★' : '☆'}</button>
+        <label class="ai-room-cam-btn" title="Chọn ảnh phối cảnh thực tế từ máy để thay đè (1 chạm)">
+          📷
+          <input type="file" accept="image/*" class="ai-room-file-inp" style="display:none;" />
+        </label>
+        ${isCustom ? '<button type="button" class="ai-room-reset-btn" title="Khôi phục ảnh mặc định">↺</button>' : ''}
+      `;
+
+      const starBtn = chip.querySelector('.ai-room-star-btn');
+      if (starBtn) {
+        starBtn.addEventListener('click', () => {
+          if (typeof toggleFeaturedRoomPhoto === 'function') toggleFeaturedRoomPhoto(k, rm.label);
+        });
+      }
+      const fileInp = chip.querySelector('.ai-room-file-inp');
+      if (fileInp) {
+        fileInp.addEventListener('change', async e => {
+          const file = e.target.files && e.target.files[0];
+          if (file && typeof replaceRoomPhotoFromFile === 'function') {
+            await replaceRoomPhotoFromFile(k, file, rm.label);
+          }
+          e.target.value = '';
+        });
+      }
+      const rstBtn = chip.querySelector('.ai-room-reset-btn');
+      if (rstBtn) {
+        rstBtn.addEventListener('click', () => {
+          if (typeof restoreDefaultRoomPhoto === 'function') restoreDefaultRoomPhoto(k, rm.label);
+        });
+      }
+      chips.appendChild(chip);
+    });
+
+    row.appendChild(chips);
+    wrap.appendChild(row);
+  }
 }
 
 async function generate3DFromVoiceover() {

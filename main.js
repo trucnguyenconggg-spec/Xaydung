@@ -576,6 +576,7 @@ function scheduleAutosave() {
         cameraLeadSec: state.cameraLeadSec,
         declutterText: state.declutterText,
         showRoomPhotos: state.showRoomPhotos,
+        featuredPhotoKeys: state.featuredPhotoKeys,
         parkingMode: state.parkingMode,
         sfxEnabled: state.sfxEnabled,
         sfxVolume: state.sfxVolume,
@@ -607,11 +608,14 @@ function tryRestoreAutosave() {
     if (data.archStyle) state.archStyle = data.archStyle;
     if (data.houseCode) state.houseCode = String(data.houseCode).trim().toUpperCase();
     if (typeof data.voiceoverText === 'string') state.voiceoverText = data.voiceoverText;
-    if (data.geminiModel) state.geminiModel = data.geminiModel;
+    if (data.geminiModel && (!GEMINI_MODEL_FALLBACKS || GEMINI_MODEL_FALLBACKS.includes(data.geminiModel))) {
+      state.geminiModel = data.geminiModel;
+    }
     if (data.wallCutScale) state.wallCutScale = clamp(Number(data.wallCutScale), 0.48, 0.98);
     if (data.cameraLeadSec !== undefined) state.cameraLeadSec = clamp(Number(data.cameraLeadSec), 0, 1.2);
     if (data.declutterText !== undefined) state.declutterText = !!data.declutterText;
     if (data.showRoomPhotos !== undefined) state.showRoomPhotos = !!data.showRoomPhotos;
+    if (Array.isArray(data.featuredPhotoKeys)) state.featuredPhotoKeys = data.featuredPhotoKeys.slice(0, MAX_FEATURED_ROOM_PHOTOS);
     if (data.parkingMode) state.parkingMode = data.parkingMode;
     if (data.sfxEnabled !== undefined) state.sfxEnabled = !!data.sfxEnabled;
     if (data.sfxVolume !== undefined) state.sfxVolume = clamp(Number(data.sfxVolume), 0, 0.5);
@@ -662,28 +666,191 @@ function tryRestoreAutosave() {
   }
 }
 
+/* ==========================================================================
+   AUTO-ASSIGNED DEFAULT INTERIOR PHOTOS & 1-TAP OVERRIDE (MAX 3–4 FEATURED)
+   ========================================================================== */
+function loadDefaultRoomPhoto(roomKey) {
+  if (typeof DEFAULT_ROOM_PHOTO_PATHS === 'undefined' || !DEFAULT_ROOM_PHOTO_PATHS[roomKey]) return Promise.resolve(null);
+  const path = DEFAULT_ROOM_PHOTO_PATHS[roomKey];
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      if (!state.roomPhotos[roomKey] || !state.roomPhotos[roomKey].isCustom) {
+        state.roomPhotos[roomKey] = {
+          img,
+          name: path.split('/').pop(),
+          thumbUrl: path,
+          isDefault: true,
+          isCustom: false
+        };
+      }
+      resolve(img);
+    };
+    img.onerror = () => resolve(null);
+    img.src = path;
+  });
+}
+
+async function initDefaultRoomPhotos() {
+  if (typeof DEFAULT_ROOM_PHOTO_PATHS === 'undefined') return;
+  const keys = Object.keys(DEFAULT_ROOM_PHOTO_PATHS);
+  await Promise.all(keys.map(k => loadDefaultRoomPhoto(k)));
+  syncFeaturedRoomPhotoKeys(true);
+  renderRoomPhotoGrid();
+  if (typeof renderAiBuildSummary === 'function') renderAiBuildSummary();
+  renderFrameAtTime(state.currentTime);
+}
+
+// Picks up to MAX_FEATURED_ROOM_PHOTOS (4) standout rooms present in the house
+// so callout photo cards highlight key areas cleanly without cluttering the frame!
+function syncFeaturedRoomPhotoKeys(preserveManual = true) {
+  const cap = typeof MAX_FEATURED_ROOM_PHOTOS !== 'undefined' ? MAX_FEATURED_ROOM_PHOTOS : 4;
+  const presentKeys = [];
+  for (let f = 1; f <= state.floors; f++) {
+    getRoomsForFloor(f).forEach(r => {
+      const k = r.key;
+      if (k && !presentKeys.includes(k)) presentKeys.push(k);
+    });
+  }
+  const hasPhotoFor = k => {
+    if (state.roomPhotos && state.roomPhotos[k] && state.roomPhotos[k].img) return true;
+    if (typeof DEFAULT_ROOM_PHOTO_PATHS !== 'undefined' && DEFAULT_ROOM_PHOTO_PATHS[k]) return true;
+    if (k === 'wc2' && ((state.roomPhotos && state.roomPhotos.wc1) || (typeof DEFAULT_ROOM_PHOTO_PATHS !== 'undefined' && DEFAULT_ROOM_PHOTO_PATHS.wc1))) return true;
+    return false;
+  };
+
+  let chosen = [];
+  if (preserveManual && Array.isArray(state.featuredPhotoKeys) && state.featuredPhotoKeys.length) {
+    chosen = state.featuredPhotoKeys.filter(k => presentKeys.includes(k) && hasPhotoFor(k)).slice(0, cap);
+  }
+  if (!chosen.length) {
+    const prio = (typeof FEATURED_PHOTO_PRIORITY !== 'undefined' && Array.isArray(FEATURED_PHOTO_PRIORITY))
+      ? FEATURED_PHOTO_PRIORITY
+      : ['living', 'kitchen', 'bedroom1', 'master', 'bedroom2', 'bedroom3', 'terrace', 'common', 'wc1'];
+    for (const pk of prio) {
+      if (chosen.length >= cap) break;
+      if (presentKeys.includes(pk) && hasPhotoFor(pk) && !chosen.includes(pk)) {
+        chosen.push(pk);
+      }
+    }
+  }
+  state.featuredPhotoKeys = chosen;
+  return chosen;
+}
+
+async function replaceRoomPhotoFromFile(roomKey, file, labelText = '') {
+  if (!roomKey || !file) return;
+  try {
+    const img = await loadImageFile(file);
+    const thumbUrl = URL.createObjectURL(file);
+    if (state.roomPhotos[roomKey] && state.roomPhotos[roomKey].isCustom && state.roomPhotos[roomKey].thumbUrl) {
+      URL.revokeObjectURL(state.roomPhotos[roomKey].thumbUrl);
+    }
+    state.roomPhotos[roomKey] = {
+      img,
+      name: file.name,
+      thumbUrl,
+      isDefault: false,
+      isCustom: true,
+      featured: true
+    };
+    // Ensure this room is featured (respecting the max 4 cap cleanly!)
+    const cap = typeof MAX_FEATURED_ROOM_PHOTOS !== 'undefined' ? MAX_FEATURED_ROOM_PHOTOS : 4;
+    if (!Array.isArray(state.featuredPhotoKeys)) state.featuredPhotoKeys = [];
+    if (!state.featuredPhotoKeys.includes(roomKey)) {
+      if (state.featuredPhotoKeys.length >= cap) {
+        const idxDrop = state.featuredPhotoKeys.findIndex(k => !(state.roomPhotos[k] && state.roomPhotos[k].isCustom));
+        if (idxDrop >= 0) state.featuredPhotoKeys.splice(idxDrop, 1);
+        else state.featuredPhotoKeys.shift();
+      }
+      state.featuredPhotoKeys.push(roomKey);
+    }
+    renderRoomPhotoGrid();
+    if (typeof renderAiBuildSummary === 'function') renderAiBuildSummary();
+    updateReadinessChecklist();
+    scheduleAutosave();
+    renderFrameAtTime(state.currentTime);
+    showToast(`Đã thay ảnh phối cảnh "${labelText || roomKey}"!`);
+  } catch (err) {
+    showToast(`Không đọc được ảnh: ${err.message}`);
+  }
+}
+
+async function restoreDefaultRoomPhoto(roomKey, labelText = '') {
+  if (!roomKey) return;
+  if (state.roomPhotos[roomKey] && state.roomPhotos[roomKey].isCustom && state.roomPhotos[roomKey].thumbUrl) {
+    URL.revokeObjectURL(state.roomPhotos[roomKey].thumbUrl);
+  }
+  delete state.roomPhotos[roomKey];
+  if (typeof DEFAULT_ROOM_PHOTO_PATHS !== 'undefined' && DEFAULT_ROOM_PHOTO_PATHS[roomKey]) {
+    await loadDefaultRoomPhoto(roomKey);
+    showToast(`Đã khôi phục ảnh mặc định cho "${labelText || roomKey}".`);
+  } else {
+    state.featuredPhotoKeys = (state.featuredPhotoKeys || []).filter(k => k !== roomKey);
+    showToast(`Đã gỡ ảnh của "${labelText || roomKey}".`);
+  }
+  renderRoomPhotoGrid();
+  if (typeof renderAiBuildSummary === 'function') renderAiBuildSummary();
+  updateReadinessChecklist();
+  scheduleAutosave();
+  renderFrameAtTime(state.currentTime);
+}
+
+function toggleFeaturedRoomPhoto(roomKey, labelText = '') {
+  if (!roomKey) return;
+  const cap = typeof MAX_FEATURED_ROOM_PHOTOS !== 'undefined' ? MAX_FEATURED_ROOM_PHOTOS : 4;
+  if (!Array.isArray(state.featuredPhotoKeys)) state.featuredPhotoKeys = [];
+  const idx = state.featuredPhotoKeys.indexOf(roomKey);
+  if (idx >= 0) {
+    state.featuredPhotoKeys.splice(idx, 1);
+    if (state.roomPhotos[roomKey]) state.roomPhotos[roomKey].featured = false;
+    showToast(`Đã tắt thẻ ảnh nổi bật cho "${labelText || roomKey}".`);
+  } else {
+    const hasPhoto = (state.roomPhotos && state.roomPhotos[roomKey] && state.roomPhotos[roomKey].img) ||
+      (roomKey === 'wc2' && state.roomPhotos && state.roomPhotos.wc1 && state.roomPhotos.wc1.img);
+    if (!hasPhoto) {
+      showToast(`Phòng "${labelText || roomKey}" chưa có ảnh — bấm nút 📷 ngay bên cạnh để nạp trong 1 chạm!`);
+      return;
+    }
+    if (state.featuredPhotoKeys.length >= cap) {
+      state.featuredPhotoKeys.shift();
+      showToast(`Tối đa ${cap} thẻ ảnh nổi bật để khung hình luôn gọn — đã thay bằng "${labelText || roomKey}"!`);
+    } else {
+      showToast(`Đã bật thẻ ảnh nổi bật cho "${labelText || roomKey}" (${state.featuredPhotoKeys.length + 1}/${cap}).`);
+    }
+    state.featuredPhotoKeys.push(roomKey);
+    if (state.roomPhotos[roomKey]) state.roomPhotos[roomKey].featured = true;
+  }
+  if (typeof renderAiBuildSummary === 'function') renderAiBuildSummary();
+  renderRoomPhotoGrid();
+  scheduleAutosave();
+  renderFrameAtTime(state.currentTime);
+}
+
 function renderRoomPhotoGrid() {
   if (!dom.roomPhotoGrid) return;
   dom.roomPhotoGrid.innerHTML = '';
-  const count = Object.keys(state.roomPhotos || {}).length;
-  if (dom.roomPhotoCountBadge) dom.roomPhotoCountBadge.textContent = `${count} ảnh`;
+  const count = Object.values(state.roomPhotos || {}).filter(e => e && e.img).length;
+  const featCount = (state.featuredPhotoKeys || []).length;
+  if (dom.roomPhotoCountBadge) dom.roomPhotoCountBadge.textContent = `${count} ảnh • Bật ${featCount}/${MAX_FEATURED_ROOM_PHOTOS}`;
 
   ROOM_PHOTO_SLOTS.forEach(slot => {
     const entry = state.roomPhotos[slot.key];
+    const isFeatured = Array.isArray(state.featuredPhotoKeys) && state.featuredPhotoKeys.includes(slot.key);
     const card = document.createElement('div');
-    card.className = `room-photo-slot ${entry ? 'has-photo' : ''}`;
+    card.className = `room-photo-slot ${entry ? 'has-photo' : ''} ${isFeatured ? 'is-featured' : ''}`;
     card.innerHTML = `
       <div class="rp-thumb-wrap">
         ${entry ? `<img src="${entry.thumbUrl}" alt="${slot.label}" class="rp-thumb" />` : `<span class="rp-placeholder">🖼️</span>`}
       </div>
       <div class="rp-meta">
-        <div class="rp-title">${slot.label}</div>
+        <div class="rp-title">${slot.label}${entry ? (entry.isCustom ? ' <small style="color:#F5C451;">(Riêng)</small>' : ' <small style="color:#94a3b8;">(Mặc định)</small>') : ''}</div>
         <div class="rp-actions">
           <label class="btn btn-xs ${entry ? 'btn-ghost' : 'btn-accent'}" style="cursor:pointer;">
-            ${entry ? 'Đổi' : '+ Nạp'}
+            ${entry ? '📷 Thay' : '+ Nạp'}
             <input type="file" accept="image/*" class="rp-file-input" style="display:none;" />
           </label>
-          ${entry ? '<button class="btn btn-xs btn-danger-ghost rp-del-btn" type="button">✕</button>' : ''}
+          ${entry && entry.isCustom ? '<button class="btn btn-xs btn-danger-ghost rp-del-btn" type="button" title="Về ảnh mặc định">↺</button>' : ''}
         </div>
       </div>
     `;
@@ -692,36 +859,14 @@ function renderRoomPhotoGrid() {
     if (inp) {
       inp.addEventListener('change', async e => {
         const f = e.target.files && e.target.files[0];
-        if (!f) return;
-        try {
-          const img = await loadImageFile(f);
-          const thumbUrl = URL.createObjectURL(f);
-          if (state.roomPhotos[slot.key] && state.roomPhotos[slot.key].thumbUrl) {
-            URL.revokeObjectURL(state.roomPhotos[slot.key].thumbUrl);
-          }
-          state.roomPhotos[slot.key] = { img, name: f.name, thumbUrl };
-          renderRoomPhotoGrid();
-          updateReadinessChecklist();
-          renderFrameAtTime(state.currentTime);
-          showToast(`Đã nạp ảnh nội thất "${slot.label}"!`);
-        } catch (err) {
-          showToast(`Không đọc được ảnh: ${err.message}`);
-        }
+        if (f) await replaceRoomPhotoFromFile(slot.key, f, slot.label);
         e.target.value = '';
       });
     }
 
     const delBtn = card.querySelector('.rp-del-btn');
     if (delBtn) {
-      delBtn.addEventListener('click', () => {
-        if (state.roomPhotos[slot.key] && state.roomPhotos[slot.key].thumbUrl) {
-          URL.revokeObjectURL(state.roomPhotos[slot.key].thumbUrl);
-        }
-        delete state.roomPhotos[slot.key];
-        renderRoomPhotoGrid();
-        updateReadinessChecklist();
-        renderFrameAtTime(state.currentTime);
-      });
+      delBtn.addEventListener('click', () => restoreDefaultRoomPhoto(slot.key, slot.label));
     }
 
     dom.roomPhotoGrid.appendChild(card);
@@ -1230,26 +1375,32 @@ function bootApp() {
     location.reload();
   });
 
-  renderRoomPhotoGrid();
-
   const restored = tryRestoreAutosave();
   updateBuilderSummary();
   rebuildParametricHouse();
+  syncFeaturedRoomPhotoKeys(true);
   if (restored) {
     updateHookButtonsUI();
     updateEndingButtonsUI();
     recalcTimeline();
     renderSceneEditorList();
+    if (typeof renderAiBuildSummary === 'function') renderAiBuildSummary();
     selectSceneForEdit(0, true);
     showToast('Đã khôi phục dự án lưu tự động!');
   } else {
     autoGenerateScenesFromCurrentHouse();
   }
 
+  // Load built-in interior perspective photos (assets/rooms/*.jpg) & preload architectural webfonts!
+  initDefaultRoomPhotos();
+  if (typeof ensureCanvasFontsLoaded === 'function') {
+    ensureCanvasFontsLoaded().then(() => renderFrameAtTime(state.currentTime));
+  }
+
   const eng = document.getElementById('engineStatus');
   if (eng) {
     eng.className = 'pill pill-ok';
-    eng.textContent = state.threeReady ? 'v14.0 PBR 3D ✓' : '2D Fallback';
+    eng.textContent = state.threeReady ? 'v14.2 PBR 3D ✓' : '2D Fallback';
   }
   state.rafId = requestAnimationFrame(animationLoop);
 }
