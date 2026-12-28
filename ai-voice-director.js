@@ -23,23 +23,24 @@ async function discoverLiveGeminiModels(apiKey) {
       .map(m => String(m.name || '').replace(/^models\//, ''))
       .filter(name => /^gemini-/i.test(name) && !/embedding|tts|image|imagen|veo|live|audio-preview|transcribe/i.test(name));
 
-    // Prioritize stable fast Flash / Flash-Lite models for reliable JSON & audio alignment
-    usable.sort((a, b) => {
+    // Prioritize active stable Flash / Helium models (exclude deprecated 1.5/2.0/2.5-flash)
+    const activeUsable = usable.filter(name => !/^gemini-(?:1\.5|2\.0|2\.5-flash$)/i.test(name));
+    const listToSort = activeUsable.length ? activeUsable : usable;
+    listToSort.sort((a, b) => {
       const score = n => {
         let s = 0;
-        if (/flash/i.test(n)) s += 50;
-        if (/^gemini-2\.5-flash$/i.test(n)) s += 36;
-        else if (/^gemini-2\.5-flash-lite$/i.test(n)) s += 34;
-        else if (/^gemini-2\.0-flash$/i.test(n)) s += 30;
-        else if (/^gemini-3\.6-flash$/i.test(n)) s += 28;
-        else if (/3\.5-flash-lite/.test(n)) s += 26;
-        else if (/2\.5/.test(n)) s += 24;
+        if (/flash|helium|hydrogen/i.test(n)) s += 50;
+        if (/^gemini-3\.6-flash$/i.test(n)) s += 38;
+        else if (/^gemini-3\.5-flash-lite$/i.test(n)) s += 36;
+        else if (/^gemini-3\.8-flash$/i.test(n)) s += 34;
+        else if (/^gemini-helium$/i.test(n)) s += 32;
+        else if (/^gemini-4-hydrogen$/i.test(n)) s += 30;
         if (/preview|exp/i.test(n)) s -= 12;
         return s;
       };
       return score(b) - score(a);
     });
-    return usable;
+    return listToSort;
   } catch (e) {
     return [];
   }
@@ -69,13 +70,15 @@ function safeParseGeminiJson(rawText) {
 
 const geminiDelayMs = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-async function callGeminiJsonApi({ apiKey, model, systemInstruction, parts, temperature = 0.15, onStatus, retryDelayMs = 2000 }) {
+async function callGeminiJsonApi({ apiKey, model, fallbackModels, systemInstruction, parts, temperature = 0.15, onStatus, retryDelayMs = 2000 }) {
   const key = String(apiKey || '').trim();
   if (!key) throw new Error('Thiếu Gemini API Key');
 
-  const fallbackPool = (typeof GEMINI_MODEL_FALLBACKS !== 'undefined' && Array.isArray(GEMINI_MODEL_FALLBACKS))
-    ? GEMINI_MODEL_FALLBACKS
-    : ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.0-flash-lite', 'gemini-3.6-flash'];
+  const fallbackPool = Array.isArray(fallbackModels) && fallbackModels.length
+    ? fallbackModels
+    : ((typeof GEMINI_MODEL_FALLBACKS !== 'undefined' && Array.isArray(GEMINI_MODEL_FALLBACKS))
+      ? GEMINI_MODEL_FALLBACKS
+      : ['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-helium', 'gemini-4-hydrogen']);
   const baseCandidates = [model, ...fallbackPool]
     .filter((v, idx, arr) => v && arr.indexOf(v) === idx);
 

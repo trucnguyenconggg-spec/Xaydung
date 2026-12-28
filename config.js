@@ -13,14 +13,13 @@ const W = 1080;
 const H = 1920;
 const TRANS_DUR = 0.42;
 
-const GEMINI_DEFAULT_MODEL = 'gemini-2.5-flash';
+const GEMINI_DEFAULT_MODEL = 'gemini-3.6-flash';
 const GEMINI_MODEL_FALLBACKS = [
-  'gemini-2.5-flash',
-  'gemini-2.5-flash-lite',
-  'gemini-2.0-flash',
-  'gemini-2.0-flash-lite',
   'gemini-3.6-flash',
-  'gemini-3.5-flash-lite'
+  'gemini-3.5-flash-lite',
+  'gemini-3.8-flash',
+  'gemini-helium',
+  'gemini-4-hydrogen'
 ];
 
 const HERO_GOLD = '#F5C451';

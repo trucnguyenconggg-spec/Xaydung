@@ -370,7 +370,9 @@ async function syncScenesWithGeminiAudio() {
     showToast('Hãy dán Gemini API Key ở Bước 1 trước!');
     return;
   }
-  const chosenModel = modEl ? modEl.value : GEMINI_DEFAULT_MODEL;
+  const AUDIO_SYNC_MODELS = ['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-helium', 'gemini-4-hydrogen'];
+  const rawSel = modEl ? modEl.value : GEMINI_DEFAULT_MODEL;
+  const chosenModel = (rawSel && !/^gemini-(?:1\.5|2\.0|2\.5)/i.test(rawSel)) ? rawSel : GEMINI_DEFAULT_MODEL;
   const totalSec = getEffectiveAudioSec() / getSelectedSpeed();
   setAudioStatus(`⏳ Đang gửi file giọng (${totalSec.toFixed(1)}s) cho <b>${chosenModel}</b> nghe &amp; căn từng cảnh...`, false);
   try {
@@ -382,6 +384,7 @@ async function syncScenesWithGeminiAudio() {
     const { parsed, modelUsed } = await callGeminiJsonApi({
       apiKey,
       model: chosenModel,
+      fallbackModels: AUDIO_SYNC_MODELS,
       parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: b64 } }],
       temperature: 0.1,
       onStatus: msg => setAudioStatus(msg, false)
