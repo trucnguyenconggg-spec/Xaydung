@@ -1,15 +1,22 @@
-/* NHÀ 2.5D STUDIO v13.0 — UI CONTROLLER, AUTOSAVE & BOOT */
+/* NHÀ 3D AI STUDIO v14.0 — 3-STEP STUDIO CONTROLLER, LIVE SFX PARITY, AUTOSAVE & BOOT */
 /* ==========================================================================
-   BUILDER SUMMARY, AUTO METADATA SYNC, HOOK SWITCHER & SCENE EDITOR
+   BUILDER SUMMARY, AUTO METADATA SYNC, HOOK/ENDING SWITCHER & SCENE EDITOR
    ========================================================================== */
 function syncMetadataToDimensions() {
   const dim = `${state.landWidth}×${state.landDepth}M`;
-  state.seriesTag = `ĐẤT ${dim} • NHÀ ${state.floors} TẦNG`;
-  state.ctaLabel = `NHẬN BỘ BẢN VẼ ${dim} • ZALO:`;
-  const sEl = document.getElementById('seriesTagInput');
-  const cEl = document.getElementById('ctaLabelInput');
-  if (sEl) sEl.value = state.seriesTag;
-  if (cEl) cEl.value = state.ctaLabel;
+  state.seriesTag = `NHÀ ${dim} • ${state.floors} TẦNG HIỆN ĐẠI`;
+  state.ctaLabel = 'NHẬN MIỄN PHÍ BẢN VẼ & LIST THIẾT BỊ';
+  if (!state.houseCode || /^N\d+$/.test(state.houseCode)) {
+    state.houseCode = `N${Math.round(state.landWidth)}${Math.round(state.landDepth)}`;
+  }
+  if (!state.nextTopic || /Comment \[.*\] bên dưới/i.test(state.nextTopic) || /zalo/i.test(state.nextTopic)) {
+    state.nextTopic = buildDefaultCtaText(state.houseCode);
+  }
+  const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+  setVal('seriesTagInput', state.seriesTag);
+  setVal('ctaLabelInput', state.ctaLabel);
+  setVal('houseCodeInput', state.houseCode);
+  setVal('nextTopicInput', state.nextTopic);
 }
 
 function updateBuilderSummary() {
@@ -18,13 +25,14 @@ function updateBuilderSummary() {
   const aiFloors = [1, 2, 3].filter(f => state.aiSourceFlags[f]).map(f => `T${f}`).join(',');
   if (dom.houseSpecPill) dom.houseSpecPill.textContent = `${state.landWidth}×${state.landDepth}m • ${state.floors} Tầng`;
   if (dom.landSummaryHint) {
-    dom.landSummaryHint.innerHTML = `Đất <b>${area}m² (${state.landWidth}×${state.landDepth}m)</b> • <b>${state.floors} tầng</b> (~${estFloorArea}m² sàn)${aiFloors ? ` • 🤖 <b>Đã dùng bản vẽ AI (${aiFloors})</b>` : ''}.`;
+    dom.landSummaryHint.innerHTML = `Đất <b>${area}m² (${state.landWidth}×${state.landDepth}m)</b> • <b>${state.floors} tầng</b> (~${estFloorArea}m² sàn)${aiFloors ? ` • 🤖 <b>Đã dựng bởi AI (${aiFloors})</b>` : ''}.`;
   }
+  if (typeof renderAiBuildSummary === 'function') renderAiBuildSummary();
 }
 
 function updateHookButtonsUI() {
   const s0 = state.scenes[0];
-  const active = s0 ? s0.layout : 'hero_photo_hook';
+  const active = s0 ? s0.layout : 'size_challenge_hook';
   document.querySelectorAll('.hook-style-btn').forEach(b => b.classList.toggle('active', b.dataset.hook === active));
   if (dom.activeHookBadge) dom.activeHookBadge.textContent = `Hook: ${HOOK_NAMES[active] || active}`;
 }
@@ -57,6 +65,9 @@ function applyEndingStyleToVideo(endKey) {
   if (idx >= 0 && state.scenes[idx]) {
     state.scenes[idx].layout = endKey;
     state.scenes[idx].sfx = endKey === 'ending_assemble' ? 'build_thud' : (endKey === 'ending_cost_hero' ? 'stamp_slam' : 'floor_lift');
+    if (endKey === 'ending_cost_hero' && state.costBreakdown && Array.isArray(state.costBreakdown.items)) {
+      state.scenes[idx].specs = state.costBreakdown.items.slice(0, 3);
+    }
   }
   updateEndingButtonsUI();
   recalcTimeline();
@@ -83,84 +94,98 @@ function autoGenerateScenesFromCurrentHouse() {
   const lw = state.landWidth, ld = state.landDepth, area = Math.round(lw * ld), fCount = state.floors;
   const f1 = getRoomsForFloor(1);
   const f1Labels = f1.map(r => r.label).slice(0, 4).join(' • ');
-  const angles = ['low_hero', 'top_down_zoom', 'orbit_arc'];
+  const hasParking = f1.some(r => r.key === 'parking');
+  const hasBackyard = f1.some(r => r.key === 'backyard');
+  const code = state.houseCode || `N${Math.round(lw)}${Math.round(ld)}`;
 
   const scenes = [
     {
-      layout: 'hero_photo_hook',
+      layout: 'size_challenge_hook',
       floor: 1, targetRoom: 'all', camera: 'top_to_iso', transition: 'morph_cross', sfx: 'whoosh_deep',
-      title: `ĐẤT ${lw}×${ld}M XÂY GÌ?`,
-      subtitle: `${area}M² CHIA ${fCount} TẦNG SAO CHO SANG & THOÁNG?`,
-      highlight: 'XEM NGAY BẢN MỔ XẺ CHI TIẾT TỪNG TẦNG',
-      stamp: 'MẪU HOT 2026',
-      specs: [`${lw}m × ${ld}m`, `${fCount} Tầng Full`, `${f1.length} Khu Tầng 1`],
-      voice: `Có mảnh đất ${lw} nhân ${ld} mét, xây ${fCount} tầng sao để vừa sang bên ngoài vừa thoáng bên trong? Cùng mổ xẻ ngay từng tầng!`,
-      duration: 5.5
+      effects: { airflow: false, sunbeams: false, plumbing: false },
+      title: `NHÀ ${lw}×${ld}M • ${fCount} TẦNG`,
+      subtitle: `${hasParking ? 'ĐẬU Ô TÔ 7 CHỖ • ' : ''}SÁNG THOÁNG TỪNG KHÔNG GIAN`,
+      highlight: 'PHÂN TÍCH CÔNG NĂNG 3D CHI TIẾT',
+      stamp: `MÃ ${code}`,
+      specs: [`Đất ${lw}×${ld}m (${area}m²)`, `${fCount} Tầng Full`, hasParking ? 'Sân đậu xe 7 chỗ' : `${f1.length} Khu Tầng 1`],
+      voice: `Đất ${lw} nhân ${ld} mét xây nhà ${fCount} tầng sao cho vừa tiện nghi vừa sáng thoáng từng góc? Cùng mổ xẻ ngay công năng 3D chi tiết!`,
+      duration: 5.0
     },
     {
-      layout: 'build_floor1', floor: 1, targetRoom: 'living', camera: 'walkthrough', transition: 'morph_cross', sfx: 'build_thud',
-      title: 'TẦNG 1: GỌN & ĐỦ CÔNG NĂNG',
+      layout: 'build_floor1', floor: 1, targetRoom: hasParking ? 'parking' : 'living',
+      tourStops: f1.slice(0, 3).map(r => r.key),
+      camera: 'walkthrough', transition: 'morph_cross', sfx: 'build_thud',
+      effects: { airflow: false, sunbeams: true, plumbing: false },
+      title: 'TẦNG 1: SÂN XE, KHÁCH & GIẾNG TRỜI',
       subtitle: f1Labels.toUpperCase(),
-      highlight: 'CỬA THÔNG MỞ • ÁNH SÁNG TỰ NHIÊN',
+      highlight: 'LẤY SÁNG TỰ NHIÊN QUA GIẾNG TRỜI',
       stamp: 'TẦNG 1',
       specs: f1.slice(0, 3).map(r => r.label),
-      voice: `Mặt bằng tầng một gồm ${f1Labels}, bố trí mạch lạc và lấy sáng cực thoáng.`,
+      voice: `Tầng 1 phía trước là ${f1.slice(0, 3).map(r => r.label.toLowerCase()).join(', ')} liên thông cầu thang và giếng trời lấy sáng tự nhiên.`,
       duration: 5.4
+    },
+    {
+      layout: 'room_tour', floor: 1, targetRoom: 'kitchen',
+      tourStops: hasBackyard ? ['kitchen', 'wc1', 'backyard'] : f1.slice(3, 6).map(r => r.key),
+      camera: 'low_hero', transition: 'wipe_glow', sfx: 'room_pop',
+      effects: { airflow: true, sunbeams: true, plumbing: false },
+      title: 'BẾP ĂN & SÂN SAU ĐỐI LƯU GIÓ',
+      subtitle: 'THÔNG GIÓ TỰ NHIÊN XUYÊN SUỐT TẦNG TRỆT',
+      highlight: 'SÁNG THOÁNG • KHÔNG ÁM MÙI BẾP',
+      stamp: 'THÔNG GIÓ',
+      specs: ['Bếp & Bàn ăn thoáng', hasBackyard ? 'Sân sau lấy gió' : 'Đối lưu không khí', 'Giếng trời lấy sáng'],
+      voice: `Phía sau là khu bếp ăn, nhà vệ sinh cuối nhà và ${hasBackyard ? 'sân sau' : 'khoảng thoáng'} tạo luồng gió đối lưu mát mẻ cùng ánh sáng giếng trời.`,
+      duration: 5.2
     }
   ];
 
-  const tourRooms = f1.filter(r => r.key !== 'wc1' && r.key !== 'wc2' && r.key !== 'stairs' && r.key !== 'garden' && r.key !== 'living').slice(0, fCount === 1 ? 3 : 2);
-  tourRooms.forEach((rm, i) => {
-    scenes.push({
-      layout: 'room_tour', floor: 1, targetRoom: rm.key, camera: angles[i % angles.length],
-      transition: i % 2 === 0 ? 'whip_pan' : 'wipe_glow', sfx: 'room_pop',
-      title: rm.label.toUpperCase(),
-      subtitle: 'GÓC NHÌN CHI TIẾT • TỐI ƯU KHÔNG GIAN',
-      highlight: 'NỘI THẤT GỌN GÀNG • ÁNH SÁNG ẤM ÁP',
-      stamp: i === 0 ? 'ĐIỂM ĂN TIỀN' : 'CHUẨN ĐẸP',
-      specs: ['Vật liệu sang', 'Ánh sáng ấm', 'Cửa thông thoáng'],
-      voice: `Di chuyển camera vào khu ${rm.label.toLowerCase()}, không gian bố trí hợp lý, vật liệu ấm cúng và ngập tràn ánh sáng.`,
-      duration: 5.0
-    });
-  });
-
   for (let f = 2; f <= fCount; f++) {
     const flRooms = getRoomsForFloor(f);
+    const hasLaundry = flRooms.some(r => r.key === 'laundry');
+    const isFloor2 = f === 2;
     scenes.push({
-      layout: 'build_upper_floor', floor: f, targetRoom: flRooms[0] ? flRooms[0].key : 'master',
-      camera: 'orbit_arc', transition: 'zoom_punch', sfx: 'build_thud',
-      title: `LÊN TẦNG ${f} HOÀN CHỈNH`,
-      subtitle: flRooms.map(r => r.label).slice(0, 3).join(' • ').toUpperCase(),
-      highlight: `${flRooms.length} PHÒNG RIÊNG TƯ & TIỆN NGHI`,
+      layout: 'build_upper_floor', floor: f, targetRoom: flRooms[0] ? flRooms[0].key : 'bedroom1',
+      tourStops: flRooms.filter(r => r.key !== 'stairs').slice(0, 4).map(r => r.key),
+      camera: isFloor2 ? 'orbit_arc' : 'top_down_zoom', transition: 'zoom_punch', sfx: 'build_thud',
+      effects: { airflow: hasLaundry, sunbeams: false, plumbing: isFloor2 },
+      title: isFloor2 ? `TẦNG ${f}: PHÒNG NGỦ & TRỤC WC THẲNG HÀNG` : `TẦNG ${f}: PHÒNG THỜ, NGỦ & SÂN PHƠI`,
+      subtitle: flRooms.map(r => r.label).slice(0, 4).join(' • ').toUpperCase(),
+      highlight: isFloor2 ? 'ĐỒNG TRỤC ĐƯỜNG ỐNG KỸ THUẬT WC' : 'THÔNG GIÓ SÂN PHƠI & RIÊNG TƯ',
       stamp: `TẦNG ${f}`,
       specs: flRooms.slice(0, 3).map(r => r.label),
-      voice: `Lắp tiếp tầng ${f} với ${flRooms.map(r => r.label).slice(0, 3).join(', ')}, đảm bảo riêng tư tuyệt đối cho cả gia đình.`,
+      voice: isFloor2
+        ? `Lên tầng ${f} bố trí ${flRooms.map(r => r.label).slice(0, 3).join(', ')}, đặc biệt trục WC xếp thẳng hàng đồng trục đường ống kỹ thuật từ tầng 1 lên trên.`
+        : `Lên tầng ${f} gồm ${flRooms.map(r => r.label).slice(0, 4).join(', ')} đón nắng và thông gió tự nhiên cực thoáng.`,
       duration: 5.4
     });
   }
 
-  if (fCount >= 2) {
-    scenes.push({
-      layout: 'exploded_floors', floor: fCount, targetRoom: 'all', camera: 'orbit_180', transition: 'zoom_punch', sfx: 'floor_lift',
-      title: `BÓC TÁCH ${fCount} TẦNG • 180°`,
-      subtitle: `~${Math.round(area * 0.92 * fCount)}M² SÀN SỬ DỤNG • KHÔNG GÓC CHẾT`,
-      highlight: 'PHÂN KHU RÕ RÀNG • THÔNG GIÓ 4 PHÍA',
-      stamp: `${fCount} TẦNG FULL`,
-      specs: [`${area}m² Đất`, `~${Math.round(area * 0.92 * fCount)}m² Sàn`, 'Thông gió tốt'],
-      voice: `Nhấc tách cả ${fCount} tầng lên xoay một trăm tám mươi độ, mọi phòng đều kết nối mượt mà không thừa mét vuông nào.`,
-      duration: 5.4
-    });
-  }
+  const costItems = (state.costBreakdown && Array.isArray(state.costBreakdown.items) && state.costBreakdown.items.length >= 2)
+    ? state.costBreakdown.items.slice(0, 3)
+    : ['Phần thô: 1,1 Tỷ', 'Hoàn thiện: 650 Triệu', 'Nội thất: 350 Triệu'];
+
+  scenes.push({
+    layout: 'ending_cost_hero', floor: fCount, targetRoom: 'all', camera: 'orbit_180', transition: 'zoom_punch', sfx: 'stamp_slam',
+    effects: { airflow: true, sunbeams: true, plumbing: true },
+    title: 'DỰ TOÁN CHI PHÍ THAM KHẢO',
+    subtitle: `${lw}×${ld}M • ${fCount} TẦNG • TỔNG ~${(state.costBreakdown && state.costBreakdown.total) || '2,1 TỶ'}`,
+    highlight: 'TỐI ƯU CÔNG NĂNG & CHI PHÍ',
+    stamp: (state.costBreakdown && state.costBreakdown.total) || '2,1 TỶ',
+    specs: costItems,
+    voice: `Tổng dự toán tham khảo khoảng ${(state.costBreakdown && state.costBreakdown.total) || '2,1 tỷ'}, chia rõ ${costItems.join(', ')}.`,
+    duration: 5.2
+  });
 
   scenes.push({
     layout: 'final_house_reveal', floor: fCount, targetRoom: 'all', camera: 'zoom_in', transition: 'morph_cross', sfx: 'cta_chime',
-    title: `HOÀN THIỆN NHÀ ${lw}×${ld}M`,
-    subtitle: `${fCount} TẦNG ĐẸP BỀN 30 NĂM`,
-    highlight: 'NHẮN ZALO NHẬN TRỌN BỘ BẢN VẼ MIỄN PHÍ',
-    stamp: 'TẶNG BẢN VẼ',
-    specs: [`${lw}×${ld}m (${area}m²)`, `${fCount} Tầng Full`, 'Hỗ trợ dự toán'],
-    voice: `Và đây là mẫu nhà hoàn thiện thực tế cho mảnh đất ${lw} nhân ${ld} mét. Nhắn Zalo bên dưới để nhận trọn bộ bản vẽ chi tiết nhé!`,
-    duration: 5.6
+    effects: { airflow: false, sunbeams: false, plumbing: false },
+    title: `MẪU NHÀ [${code}] • ${lw}×${ld}M`,
+    subtitle: `${fCount} TẦNG HIỆN ĐẠI • ĐẸP CHUẨN KIẾN TRÚC`,
+    highlight: `COMMENT [${code}] ĐỂ NHẬN BẢN VẼ`,
+    stamp: `MÃ ${code}`,
+    specs: [`${lw}×${ld}m (${area}m²)`, `${fCount} Tầng Full`, `Mã nhà ${code}`],
+    voice: `Comment ${code} bên dưới để nhận miễn phí bản vẽ kích thước chi tiết và list thiết bị hoàn thiện nhé!`,
+    duration: 5.2
   });
 
   syncMetadataToDimensions();
@@ -169,12 +194,12 @@ function autoGenerateScenesFromCurrentHouse() {
   updateEndingButtonsUI();
   recalcTimeline();
   renderSceneEditorList();
+  renderAiBuildSummary();
   selectSceneForEdit(0, true);
-  showToast(`Đã tự tạo kịch bản ${scenes.length} cảnh bám sát từng phòng!`);
+  showToast(`Đã tạo kịch bản ${scenes.length} cảnh chuẩn 3D!`);
 }
 
 function normalizeScene(raw, idx, total) {
-  // Map legacy v4.2 hook keys gracefully so old JSON keeps working!
   let lKey = raw.layout;
   if (lKey === 'money_rain_hook') lKey = 'budget_hook';
   if (lKey === 'big_stat_hook') lKey = 'size_challenge_hook';
@@ -182,7 +207,7 @@ function normalizeScene(raw, idx, total) {
   if (lKey === 'cost_breakdown') lKey = 'ending_cost_hero';
   if (lKey === 'roof_orbit_180') lKey = 'ending_assemble';
 
-  const layout = LAYOUT_LABELS[lKey] ? lKey : (idx === 0 ? 'hero_photo_hook' : (idx === total - 1 ? 'final_house_reveal' : 'room_tour'));
+  const layout = LAYOUT_LABELS[lKey] ? lKey : (idx === 0 ? 'size_challenge_hook' : (idx === total - 1 ? 'final_house_reveal' : 'room_tour'));
   const camera = CAMERA_MODES[raw.camera] ? raw.camera : 'auto';
   const transition = TRANSITION_MODES[raw.transition] ? raw.transition : (idx === 0 ? 'morph_cross' : 'zoom_punch');
   const sfx = SFX_TYPES[raw.sfx] ? raw.sfx : 'auto';
@@ -191,15 +216,21 @@ function normalizeScene(raw, idx, total) {
   const tourStops = Array.isArray(raw.tourStops)
     ? raw.tourStops.filter(rk => ROOM_CATALOG[rk])
     : undefined;
+  const rawFx = (raw && typeof raw.effects === 'object' && raw.effects) ? raw.effects : {};
+  const effects = {
+    airflow: !!rawFx.airflow,
+    sunbeams: !!rawFx.sunbeams,
+    plumbing: !!rawFx.plumbing
+  };
   return {
-    layout, floor, targetRoom, ...(tourStops && tourStops.length ? { tourStops } : {}), camera, transition, sfx,
-    title: String(raw.title || `CẢNH ${idx + 1}`).trim(),
-    subtitle: String(raw.subtitle || '').trim(),
-    highlight: String(raw.highlight || '').trim(),
+    layout, floor, targetRoom, ...(tourStops && tourStops.length ? { tourStops } : {}), camera, transition, sfx, effects,
+    title: String(raw.title || `CẢNH ${idx + 1}`).replace(/zalo\s*:?/gi, '').trim(),
+    subtitle: String(raw.subtitle || '').replace(/zalo\s*:?/gi, '').trim(),
+    highlight: String(raw.highlight || '').replace(/zalo\s*:?/gi, '').trim(),
     stamp: String(raw.stamp || '').trim(),
-    specs: Array.isArray(raw.specs) ? raw.specs.slice(0, 3) : [`${state.landWidth}×${state.landDepth}m`, `${state.floors} Tầng`, 'Tối ưu 100%'],
+    specs: Array.isArray(raw.specs) ? raw.specs.slice(0, 3) : [`${state.landWidth}×${state.landDepth}m`, `${state.floors} Tầng`, 'Chuẩn kiến trúc'],
     voice: String(raw.voice || '').trim(),
-    duration: clamp(Number(raw.duration) || estimateSpeechDuration(raw.voice || raw.title), 2.2, 15.0)
+    duration: clamp(Number(raw.duration) || estimateSpeechDuration(raw.voice || raw.title), 2.2, 18.0)
   };
 }
 
@@ -211,6 +242,7 @@ function recalcTimeline() {
   if (dom.durationWarnBadge) dom.durationWarnBadge.textContent = `${state.totalDuration.toFixed(1)}s`;
   syncJsonBoxFromState();
   updateReadinessChecklist();
+  if (typeof renderAiBuildSummary === 'function') renderAiBuildSummary();
   scheduleAutosave();
 }
 
@@ -223,18 +255,23 @@ function applyScriptFromBox() {
   if (!dom.scriptInput) return;
   try {
     const parsed = JSON.parse(dom.scriptInput.value.trim());
-    if (!Array.isArray(parsed) || !parsed.length) throw new Error('JSON phải là mảng các cảnh [ {...} ]');
-    state.scenes = parsed.map((raw, i) => normalizeScene(raw, i, parsed.length));
-    syncFloorCountFromScenes();
-    updateHookButtonsUI();
-    if (state.audioBuffer) {
-      autoSyncScenesByVoice(state.audioBuffer, getSelectedSpeed());
+    if (Array.isArray(parsed)) {
+      if (!parsed.length) throw new Error('Mảng JSON không được rỗng');
+      state.scenes = parsed.map((raw, i) => normalizeScene(raw, i, parsed.length));
+      syncFloorCountFromScenes();
+      updateHookButtonsUI();
+      updateEndingButtonsUI();
+      if (state.audioBuffer) autoSyncScenesByVoice(state.audioBuffer, getSelectedSpeed());
+      else recalcTimeline();
+      renderSceneEditorList();
+      selectSceneForEdit(0, true);
+      showToast(`Đã nạp ${state.scenes.length} cảnh từ JSON!`);
+    } else if (parsed && typeof parsed === 'object' && Array.isArray(parsed.scenes)) {
+      applyAiVoice3DResult(parsed, state.voiceoverText || '');
+      showToast(`Đã nạp trọn bộ cấu hình 3D (${state.scenes.length} cảnh) từ JSON!`);
     } else {
-      recalcTimeline();
+      throw new Error('JSON phải là mảng cảnh [...] hoặc object { house, floorLayouts, scenes }');
     }
-    renderSceneEditorList();
-    selectSceneForEdit(0, true);
-    showToast(`Đã nạp ${state.scenes.length} cảnh từ JSON!`);
   } catch (err) {
     showToast(`⚠️ Lỗi JSON: ${err.message}`);
   }
@@ -252,7 +289,7 @@ function selectSceneForEdit(idx, seekToMid = false) {
   if (seekToMid) {
     const st = getSceneStartTime(state.activeSceneIdx);
     const dur = state.scenes[state.activeSceneIdx].duration || 5;
-    seekToTime(st + dur * 0.45);
+    seekToTime(st + dur * 0.48);
   }
   renderSceneEditorList();
 }
@@ -264,6 +301,7 @@ function renderSceneEditorList() {
     Object.entries(ROOM_CATALOG).map(([k, v]) => `<option value="${k}">Phòng: ${v.label}</option>`).join('');
 
   state.scenes.forEach((sc, idx) => {
+    const fx = sc.effects || { airflow: false, sunbeams: false, plumbing: false };
     const item = document.createElement('div');
     item.className = `scene-item ${idx === state.activeSceneIdx ? 'active-scene' : ''}`;
     const layoutOpts = Object.entries(LAYOUT_LABELS).map(([k, v]) => `<option value="${k}" ${sc.layout === k ? 'selected' : ''}>${v}</option>`).join('');
@@ -283,7 +321,7 @@ function renderSceneEditorList() {
       <div class="scene-item-grid-3">
         <select class="sc-layout">${layoutOpts}</select>
         <select class="sc-camera">${camOpts}</select>
-        <input type="number" class="sc-dur" step="0.1" min="2.0" max="15" value="${sc.duration}" title="Thời lượng (giây)" />
+        <input type="number" class="sc-dur" step="0.1" min="2.0" max="18" value="${sc.duration}" title="Thời lượng (giây)" />
       </div>
       <div class="scene-item-grid">
         <select class="sc-floor">
@@ -293,19 +331,24 @@ function renderSceneEditorList() {
         </select>
         <select class="sc-room">${allRoomOpts}</select>
       </div>
-      <div class="scene-item-grid">
-        <select class="sc-trans">${transOpts}</select>
-        <select class="sc-sfx">${sfxOpts}</select>
+      <div class="scene-fx-row">
+        <label class="toggle-chip"><input type="checkbox" class="sc-fx-air" ${fx.airflow ? 'checked' : ''} /><span>💨 Gió đối lưu</span></label>
+        <label class="toggle-chip"><input type="checkbox" class="sc-fx-sun" ${fx.sunbeams ? 'checked' : ''} /><span>☀️ Tia nắng giếng trời</span></label>
+        <label class="toggle-chip"><input type="checkbox" class="sc-fx-plumb" ${fx.plumbing ? 'checked' : ''} /><span>🔧 Trục ống WC</span></label>
       </div>
       <div class="scene-item-grid">
         <input type="text" class="sc-title" value="${sc.title.replace(/"/g, '&quot;')}" placeholder="Tiêu đề lớn" />
         <input type="text" class="sc-sub" value="${sc.subtitle.replace(/"/g, '&quot;')}" placeholder="Dòng phụ" />
       </div>
       <details class="scene-details">
-        <summary>Thêm: Thẻ nổi bật, Dấu đỏ, 3 Thông số &amp; Lời thoại</summary>
+        <summary>Chi tiết: Chuyển cảnh, SFX, Thông số &amp; Lời thoại</summary>
         <div class="scene-item-grid" style="margin-bottom:6px;">
-          <input type="text" class="sc-hl" value="${sc.highlight.replace(/"/g, '&quot;')}" placeholder="Thẻ vàng/đỏ nổi bật" />
-          <input type="text" class="sc-stamp" value="${sc.stamp.replace(/"/g, '&quot;')}" placeholder="Dấu đỏ" />
+          <select class="sc-trans">${transOpts}</select>
+          <select class="sc-sfx">${sfxOpts}</select>
+        </div>
+        <div class="scene-item-grid" style="margin-bottom:6px;">
+          <input type="text" class="sc-hl" value="${sc.highlight.replace(/"/g, '&quot;')}" placeholder="Thẻ nổi bật" />
+          <input type="text" class="sc-stamp" value="${sc.stamp.replace(/"/g, '&quot;')}" placeholder="Nhãn dấu" />
         </div>
         <input type="text" class="sc-specs" value="${(sc.specs || []).join(' | ').replace(/"/g, '&quot;')}" placeholder="3 thông số cách nhau bởi dấu |" style="margin-bottom:6px;" />
         <textarea class="sc-voice" rows="2" placeholder="Lời thoại...">${sc.voice}</textarea>
@@ -328,13 +371,17 @@ function renderSceneEditorList() {
       const el = item.querySelector(sel);
       if (el) el.addEventListener('change', e => { fn(e.target.value); recalcTimeline(); renderFrameAtTime(state.currentTime); });
     };
-    bindVal('.sc-layout', v => { sc.layout = v; if (idx === 0) updateHookButtonsUI(); });
+    const bindChk = (sel, fn) => {
+      const el = item.querySelector(sel);
+      if (el) el.addEventListener('change', e => { fn(e.target.checked); recalcTimeline(); renderFrameAtTime(state.currentTime); });
+    };
+    bindVal('.sc-layout', v => { sc.layout = v; if (idx === 0) updateHookButtonsUI(); updateEndingButtonsUI(); });
     bindVal('.sc-camera', v => { sc.camera = v; });
     bindVal('.sc-floor', v => { sc.floor = clamp(parseInt(v, 10) || 1, 1, 3); syncFloorCountFromScenes(); });
     bindVal('.sc-room', v => { sc.targetRoom = v; });
     bindVal('.sc-trans', v => { sc.transition = v; });
     bindVal('.sc-sfx', v => { sc.sfx = v; });
-    bindVal('.sc-dur', v => { sc.duration = clamp(parseFloat(v) || 5.0, 2.0, 15.0); });
+    bindVal('.sc-dur', v => { sc.duration = clamp(parseFloat(v) || 5.0, 2.0, 18.0); });
     bindVal('.sc-title', v => { sc.title = v; });
     bindVal('.sc-sub', v => { sc.subtitle = v; });
     bindVal('.sc-hl', v => { sc.highlight = v; });
@@ -342,12 +389,16 @@ function renderSceneEditorList() {
     bindVal('.sc-specs', v => { sc.specs = v.split('|').map(x => x.trim()).filter(Boolean).slice(0, 3); });
     bindVal('.sc-voice', v => { sc.voice = v; });
 
+    bindChk('.sc-fx-air', v => { sc.effects = { ...(sc.effects || {}), airflow: v }; });
+    bindChk('.sc-fx-sun', v => { sc.effects = { ...(sc.effects || {}), sunbeams: v }; });
+    bindChk('.sc-fx-plumb', v => { sc.effects = { ...(sc.effects || {}), plumbing: v }; });
+
     dom.sceneList.appendChild(item);
   });
 }
 
 /* ==========================================================================
-   PLAYBACK LOOP
+   PLAYBACK LOOP (WITH LIVE MID-SCENE ROOM-POP SFX PARITY!)
    ========================================================================== */
 function seekToTime(t) {
   state.currentTime = clamp(t, 0, state.totalDuration);
@@ -359,12 +410,13 @@ function seekToTime(t) {
   if (dom.scrubClockLabel) dom.scrubClockLabel.textContent = `${state.currentTime.toFixed(1)}s / ${state.totalDuration.toFixed(1)}s`;
   if (dom.overlayBadge) dom.overlayBadge.textContent = `${fmtClock(state.currentTime)} / ${fmtClock(state.totalDuration)}`;
   if (dom.scrub && !state.isScrubbing) dom.scrub.value = String(Math.round((state.currentTime / state.totalDuration) * 1000));
-  renderFrameAtTime(state.currentTime);
+  return renderFrameAtTime(state.currentTime);
 }
 
 function stopPlayback() {
   state.isPlaying = false;
   state.singleSceneIdx = -1;
+  state.lastActiveRoomKey = '';
   if (state.audioSource) { try { state.audioSource.stop(); } catch (e) {} state.audioSource = null; }
   stopLiveBgm();
   if (dom.btnPlayPause) dom.btnPlayPause.textContent = '▶ Phát hết';
@@ -378,6 +430,7 @@ function startPlayback(singleIdx = -1) {
   state.playStartOffset = startOffset;
   state.playStartWall = performance.now();
   state.lastTransitionIdx = -1;
+  state.lastActiveRoomKey = '';
   state.isPlaying = true;
   if (dom.btnPlayPause) dom.btnPlayPause.textContent = '⏸ Tạm dừng';
 
@@ -410,21 +463,27 @@ function animationLoop() {
       seekToTime(state.singleSceneIdx >= 0 ? getSceneStartTime(state.singleSceneIdx) : 0);
       stopPlayback();
     } else {
-      seekToTime(t);
+      const hudData = seekToTime(t);
       const info = getSceneAtTime(t);
       if (info && info.idx !== state.lastTransitionIdx) {
         state.lastTransitionIdx = info.idx;
-        if (info.idx > 0) playLiveSfx('whoosh_deep');
-        playLiveSfx(resolveSceneSfx(info.scene));
+        state.lastActiveRoomKey = '';
+        if (info.idx > 0) playLiveSfx('whoosh_deep', 0.90);
+        playLiveSfx(resolveSceneSfx(info.scene), 1.0);
+      } else if (info && hudData && hudData.focusRoomMeta && hudData.radarAlpha > 0.18) {
+        const rmKey = `${info.idx}_${hudData.focusRoomMeta.key}_${hudData.focusRoomMeta.rIdx}`;
+        if (rmKey !== state.lastActiveRoomKey) {
+          state.lastActiveRoomKey = rmKey;
+          playLiveSfx('room_pop', 0.85);
+        }
       }
     }
   }
   state.rafId = requestAnimationFrame(animationLoop);
 }
 
-
 /* ==========================================================================
-   MASTER AI PROMPT v5.0, READINESS CHECKLIST & BOOT
+   MANUAL FALLBACK PROMPT, READINESS CHECKLIST & AUTOSAVE
    ========================================================================== */
 function buildMasterAiPromptV5() {
   const fTxt = [];
@@ -432,37 +491,23 @@ function buildMasterAiPromptV5() {
     const rms = getRoomsForFloor(f).map(r => `${r.key} (${r.label})`).join(', ');
     fTxt.push(`Tầng ${f}: [${rms}]`);
   }
-  return `Hãy viết kịch bản video Reels/TikTok giới thiệu thiết kế nhà (7–8 cảnh, tổng 36–44 giây, nhịp nhanh hút khách) trả về ĐÚNG 1 MẢNG JSON (không kèm text giải thích).
-
-THÔNG TIN NGÔI NHÀ:
-- Đất: ${state.landWidth}m × ${state.landDepth}m (${Math.round(state.landWidth * state.landDepth)}m²) | Số tầng: ${state.floors} | Mái: ${state.roofStyle}
-- Các phòng có sẵn: ${fTxt.join(' ; ')}
-
-QUY TẮC CAMERA RADAR THEO THOẠI & 4 KIỂU KẾT v10.0:
-1. Cảnh 1 (100% mở trên nền ảnh nhà hoàn thiện): chọn 1 trong 4 hook: "hero_photo_hook", "budget_hook", "size_challenge_hook", "compare_split_hook".
-2. Cảnh 2: "layout": "build_floor1", "floor": 1, "camera": "orbit_arc", "sfx": "build_thud".
-3. Cảnh 3 & 4 (Tour từng phòng, nêu 1 giải pháp thông minh): "layout": "room_tour", "targetRoom" chọn đúng key phòng, luân phiên "camera": "low_hero", "top_down_zoom", "orbit_arc", "sfx": "room_pop".
-4. Nếu nhà 2–3 tầng: thêm "layout": "build_upper_floor" ("floor": 2, rồi "floor": 3), "sfx": "build_thud".
-5. Cảnh cao trào trước chốt (luân phiên 4 kiểu kết): "exploded_floors" (bóc tách 180°), "ending_assemble" (ráp tầng đóng mái), "ending_elevator" (flycam bay dọc T1->mái), hoặc "ending_cost_hero" (biểu đồ dự toán).
-6. Cảnh cuối: "layout": "final_house_reveal", "floor": ${state.floors}, "camera": "zoom_in", "sfx": "cta_chime".
-
-QUY TẮC CHỮ & THOẠI:
-- "title" <= 6 từ in hoa, "subtitle" <= 10 từ, "highlight" <= 8 từ, "stamp" <= 4 từ, "specs" mảng đúng 3 thẻ ngắn.
-- "voice": lời đọc tiếng Việt tự nhiên, viết số bằng chữ để dán thẳng vào ElevenLabs.
-
-Yêu cầu thêm: [ĐIỀN NGÂN SÁCH / ĐIỂM NHẤN CỦA BẠN]`;
+  return `Hãy viết kịch bản video 9:16 giới thiệu nhà 3D (6–8 cảnh) trả về ĐÚNG 1 MẢNG JSON:
+- Đất: ${state.landWidth}m × ${state.landDepth}m | Số tầng: ${state.floors} | Mã nhà: [${state.houseCode}]
+- Các phòng: ${fTxt.join(' ; ')}
+- Mỗi cảnh gồm: layout, floor, targetRoom, tourStops, camera, transition, sfx, effects: { airflow, sunbeams, plumbing }, title, subtitle, highlight, stamp, specs (3 mục), voice, duration.
+- CTA cuối theo mẫu: "Comment [${state.houseCode}] bên dưới — Nhận miễn phí Bản vẽ kích thước & List thiết bị hoàn thiện" (không dùng ZALO).`;
 }
 
 function updateReadinessChecklist() {
   if (!dom.readinessBox) return;
   const hasWc = typeof VideoEncoder !== 'undefined';
   const fps = getExportFps();
+  const sfxPct = Math.round((Number(state.sfxVolume) || 0) * 100);
   dom.readinessBox.innerHTML = `
-    <div class="r-ok">✅ Mô hình 3D ES-PBR v13.0 (Bo góc + AO/Bloom + Đuôi MP4 +0.7s): <b>${state.landWidth}×${state.landDepth}m • ${state.floors} Tầng</b> • ${state.declutterText ? 'Chữ gọn tự mờ ✓' : 'Chữ đầy đủ'}</div>
-    <div class="${Object.keys(state.roomPhotos || {}).length ? 'r-ok' : 'r-warn'}">${Object.keys(state.roomPhotos || {}).length ? '✅' : '💡'} Ảnh nội thất AI từng phòng (chống che phòng &amp; chữ): <b>${Object.keys(state.roomPhotos || {}).length} phòng</b> ${state.bgmBuffer ? `• 🎶 Nhạc nền: <b>${state.bgmFileName}</b>` : '• Chưa nạp nhạc nền BGM'}</div>
-    <div class="${(state.introHouseImg || state.finalHouseImg) ? 'r-ok' : 'r-warn'}">${(state.introHouseImg || state.finalHouseImg) ? '✅' : '💡'} Ảnh nhà / mảnh đất: ${state.introHouseImg ? `Mở đầu: <b>${state.introHouseName}</b>` : 'Chưa nạp Ảnh 1'} • ${state.finalHouseImg ? `Chốt cuối: <b>${state.finalHouseName}</b>` : (state.introHouseImg ? 'Chốt cuối: <i>tự dùng Ảnh 1</i>' : 'Chưa nạp Ảnh 2')}</div>
-    <div class="${hasWc ? 'r-ok' : 'r-warn'}">${hasWc ? '✅' : '⚠️'} Bộ xuất MP4 1080×1920 @ ${fps} FPS: ${hasWc ? 'WebCodecs H.264 + mp4-muxer (Không WebM)' : 'Cần Chrome/Edge/Safari mới'}</div>
-    <div class="r-ok">✅ Kịch bản: <b>${state.scenes.length} cảnh • ${state.totalDuration.toFixed(1)}s</b> • ${state.sfxEnabled ? `SFX Mượt (${Math.round(state.sfxVolume * 100)}%)` : 'Tắt SFX'}${state.audioBuffer ? ' + Giọng đọc' : ''}</div>
+    <div class="r-ok">✅ Đồ họa 3D Studio v14.0 (ACESFilmic + RoomEnvironment + Procedural PBR + Đế Plinth): <b>${state.landWidth}×${state.landDepth}m • ${state.floors} Tầng</b></div>
+    <div class="r-ok">✅ Vùng an toàn TikTok 9:16: <b>Chừa 26% đáy</b> • Mã nhà CTA: <b>[${state.houseCode}]</b> • Chữ sáng rõ 0.2s</div>
+    <div class="${state.audioBuffer ? 'r-ok' : 'r-warn'}">${state.audioBuffer ? '✅' : '💡'} Âm thanh: ${state.audioBuffer ? `<b>Giọng thoại (${state.audioFileName}) ✓</b>` : 'Chưa nạp giọng đọc (.mp3 / .wav)'} • ${state.sfxEnabled ? `<b>SFX tự động (${sfxPct}%) ✓</b>` : 'SFX đang tắt'}${state.bgmBuffer ? ` • 🎶 BGM: <b>${state.bgmFileName}</b>` : ''}</div>
+    <div class="${hasWc ? 'r-ok' : 'r-warn'}">${hasWc ? '✅' : '⚠️'} Bộ xuất MP4 1080×1920 @ ${fps} FPS: ${hasWc ? 'WebCodecs H.264 + AAC + mp4-muxer (Sẵn sàng)' : 'Cần Chrome / Edge / Safari 16.4+'}</div>
   `;
   const mp4Pill = document.getElementById('mp4EnginePill');
   if (mp4Pill) {
@@ -498,7 +543,6 @@ function switchTab(tabId) {
   document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === tabId));
 }
 
-
 function loadDefaultTatLogo() {
   const img = new Image();
   img.onload = () => {
@@ -508,11 +552,10 @@ function loadDefaultTatLogo() {
   img.src = DEFAULT_TAT_LOGO_PATH;
 }
 
-
 /* ==========================================================================
-   v13.0 AUTOSAVE (LOCALSTORAGE) & ROOM INTERIOR AI PHOTO GRID UI
+   AUTOSAVE (LOCALSTORAGE) & ROOM INTERIOR PHOTO GRID UI
    ========================================================================== */
-const AUTOSAVE_KEY = 'nha25d_studio_v13_project';
+const AUTOSAVE_KEY = 'nha3d_studio_v14_project';
 let _autosaveTimer = null;
 
 function scheduleAutosave() {
@@ -526,11 +569,18 @@ function scheduleAutosave() {
         floors: state.floors,
         roofStyle: state.roofStyle,
         archStyle: state.archStyle,
+        houseCode: state.houseCode,
+        voiceoverText: state.voiceoverText,
+        geminiModel: state.geminiModel,
         wallCutScale: state.wallCutScale,
         cameraLeadSec: state.cameraLeadSec,
         declutterText: state.declutterText,
         showRoomPhotos: state.showRoomPhotos,
         parkingMode: state.parkingMode,
+        sfxEnabled: state.sfxEnabled,
+        sfxVolume: state.sfxVolume,
+        archEffects: state.archEffects,
+        costBreakdown: state.costBreakdown,
         seriesTag: state.seriesTag,
         ctaLabel: state.ctaLabel,
         nextTopic: state.nextTopic,
@@ -555,19 +605,29 @@ function tryRestoreAutosave() {
     if (data.floors) state.floors = clamp(parseInt(data.floors, 10), 1, 3);
     if (data.roofStyle) state.roofStyle = data.roofStyle;
     if (data.archStyle) state.archStyle = data.archStyle;
+    if (data.houseCode) state.houseCode = String(data.houseCode).trim().toUpperCase();
+    if (typeof data.voiceoverText === 'string') state.voiceoverText = data.voiceoverText;
+    if (data.geminiModel) state.geminiModel = data.geminiModel;
     if (data.wallCutScale) state.wallCutScale = clamp(Number(data.wallCutScale), 0.48, 0.98);
     if (data.cameraLeadSec !== undefined) state.cameraLeadSec = clamp(Number(data.cameraLeadSec), 0, 1.2);
     if (data.declutterText !== undefined) state.declutterText = !!data.declutterText;
     if (data.showRoomPhotos !== undefined) state.showRoomPhotos = !!data.showRoomPhotos;
     if (data.parkingMode) state.parkingMode = data.parkingMode;
-    if (data.seriesTag) state.seriesTag = data.seriesTag;
-    if (data.ctaLabel) state.ctaLabel = data.ctaLabel;
-    if (data.nextTopic) state.nextTopic = data.nextTopic;
+    if (data.sfxEnabled !== undefined) state.sfxEnabled = !!data.sfxEnabled;
+    if (data.sfxVolume !== undefined) state.sfxVolume = clamp(Number(data.sfxVolume), 0, 0.5);
+    if (data.archEffects && typeof data.archEffects === 'object') {
+      state.archEffects = { ...state.archEffects, ...data.archEffects };
+    }
+    if (data.costBreakdown && typeof data.costBreakdown === 'object') {
+      state.costBreakdown = data.costBreakdown;
+    }
+    if (data.seriesTag) state.seriesTag = String(data.seriesTag).replace(/zalo\s*:?/gi, '').trim();
+    if (data.ctaLabel) state.ctaLabel = String(data.ctaLabel).replace(/zalo\s*:?/gi, '').trim();
+    if (data.nextTopic) state.nextTopic = String(data.nextTopic).replace(/zalo\s*:?/gi, '').trim();
     if (data.floorLayouts) state.floorLayouts = data.floorLayouts;
     if (data.aiSourceFlags) state.aiSourceFlags = data.aiSourceFlags;
     state.scenes = data.scenes.map((s, i) => normalizeScene(s, i, data.scenes.length));
 
-    // Sync form controls to restored values
     const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = String(v); };
     const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = !!v; };
     setVal('landWidthInput', state.landWidth);
@@ -575,6 +635,9 @@ function tryRestoreAutosave() {
     setVal('floorCountSelect', state.floors);
     setVal('roofStyleSelect', state.roofStyle);
     setVal('archStyleSelect', state.archStyle);
+    setVal('houseCodeInput', state.houseCode);
+    setVal('voiceoverScriptInput', state.voiceoverText);
+    setVal('geminiModelSelect', state.geminiModel);
     setVal('seriesTagInput', state.seriesTag);
     setVal('ctaLabelInput', state.ctaLabel);
     setVal('nextTopicInput', state.nextTopic);
@@ -582,6 +645,15 @@ function tryRestoreAutosave() {
     setVal('cameraLeadSlider', Math.round(state.cameraLeadSec * 10));
     setChk('chkDeclutterText', state.declutterText);
     setChk('chkShowRoomPhotos', state.showRoomPhotos);
+    setChk('chkSfxEnabled', state.sfxEnabled);
+    setChk('chkSfxEnabled2', state.sfxEnabled);
+    setVal('sfxVolumeRange', Math.round(state.sfxVolume * 100));
+    const sfxLbl = document.getElementById('sfxVolLabel');
+    if (sfxLbl) sfxLbl.textContent = `${Math.round(state.sfxVolume * 100)}%`;
+    setChk('chkArchFxAuto', state.archEffects.auto);
+    setChk('chkArchFxAirflow', state.archEffects.airflow);
+    setChk('chkArchFxSunbeams', state.archEffects.sunbeams);
+    setChk('chkArchFxPlumbing', state.archEffects.plumbing);
     setVal('parkingModeSelect', state.parkingMode);
     document.querySelectorAll('.theme-btn').forEach(b => b.classList.toggle('active', b.dataset.theme === state.theme));
     return true;
@@ -594,7 +666,7 @@ function renderRoomPhotoGrid() {
   if (!dom.roomPhotoGrid) return;
   dom.roomPhotoGrid.innerHTML = '';
   const count = Object.keys(state.roomPhotos || {}).length;
-  if (dom.roomPhotoCountBadge) dom.roomPhotoCountBadge.textContent = `${count} ảnh đã nạp`;
+  if (dom.roomPhotoCountBadge) dom.roomPhotoCountBadge.textContent = `${count} ảnh`;
 
   ROOM_PHOTO_SLOTS.forEach(slot => {
     const entry = state.roomPhotos[slot.key];
@@ -656,16 +728,69 @@ function renderRoomPhotoGrid() {
   });
 }
 
+function syncSfxEnabledUI(enabled) {
+  state.sfxEnabled = !!enabled;
+  const c1 = document.getElementById('chkSfxEnabled');
+  const c2 = document.getElementById('chkSfxEnabled2');
+  if (c1) c1.checked = state.sfxEnabled;
+  if (c2) c2.checked = state.sfxEnabled;
+  updateReadinessChecklist();
+  scheduleAutosave();
+}
+
 function bootApp() {
   initDomRefs();
   initHouse3D();
 
+  // Restore Gemini API key securely from localStorage (NEVER hardcoded)
   try {
     const savedKey = localStorage.getItem('nha25d_gemini_key');
     const keyEl = document.getElementById('geminiKeyInput');
     if (savedKey && keyEl) keyEl.value = savedKey;
   } catch (e) {}
 
+  safeOn('geminiKeyInput', 'change', e => {
+    try { localStorage.setItem('nha25d_gemini_key', e.target.value.trim()); } catch (err) {}
+  });
+  safeOn('btnToggleApiKey', 'click', () => {
+    const keyEl = document.getElementById('geminiKeyInput');
+    if (!keyEl) return;
+    keyEl.type = keyEl.type === 'password' ? 'text' : 'password';
+  });
+  safeOn('geminiModelSelect', 'change', e => {
+    state.geminiModel = e.target.value;
+    scheduleAutosave();
+  });
+
+  // Step 1: Voiceover-to-3D AI wiring
+  safeOn('voiceoverScriptInput', 'input', e => {
+    state.voiceoverText = e.target.value;
+    scheduleAutosave();
+  });
+  safeOn('btnLoadSampleVoice', 'click', () => {
+    if (dom.voiceoverScriptInput && typeof SAMPLE_VOICEOVER_VI !== 'undefined') {
+      dom.voiceoverScriptInput.value = SAMPLE_VOICEOVER_VI;
+      state.voiceoverText = SAMPLE_VOICEOVER_VI;
+      scheduleAutosave();
+      showToast('Đã dán lời thoại mẫu 5×20m 3 tầng! Bấm "✨ AI Dựng Cảnh 3D Từ Thoại" để chạy.');
+    }
+  });
+  safeOn('btnClearVoice', 'click', () => {
+    if (dom.voiceoverScriptInput) dom.voiceoverScriptInput.value = '';
+    state.voiceoverText = '';
+    scheduleAutosave();
+  });
+  safeOn('btnAiBuildFromVoice', 'click', () => {
+    if (typeof generate3DFromVoiceover === 'function') generate3DFromVoiceover();
+  });
+  safeOn('btnJumpToExportFrom1', 'click', () => switchTab('tab-export'));
+  safeOn('btnGoToExport', 'click', () => switchTab('tab-export'));
+  safeOn('btnPreviewFromSummary', 'click', () => {
+    seekToTime(0);
+    startPlayback(-1);
+  });
+
+  // 3-Step Tab Navigation
   const tabNav = document.getElementById('tabNav');
   if (tabNav) {
     tabNav.addEventListener('click', e => {
@@ -679,6 +804,7 @@ function bootApp() {
     e.currentTarget.classList.add('active');
     state.theme = e.currentTarget.dataset.theme;
     rebuildParametricHouse();
+    scheduleAutosave();
     renderFrameAtTime(state.currentTime);
   }));
 
@@ -686,40 +812,61 @@ function bootApp() {
   document.querySelectorAll('.ending-style-btn').forEach(btn => btn.addEventListener('click', e => applyEndingStyleToVideo(e.currentTarget.dataset.ending)));
   document.querySelectorAll('.sfx-demo-btn').forEach(btn => btn.addEventListener('click', e => playLiveSfx(e.currentTarget.dataset.sfx)));
 
-  // Wall height slider (48% .. 98%, default 76%)
+  // 3D Architectural Analysis Effects quick toggles
+  safeOn('chkArchFxAuto', 'change', e => {
+    state.archEffects.auto = e.target.checked;
+    scheduleAutosave();
+    renderFrameAtTime(state.currentTime);
+  });
+  safeOn('chkArchFxAirflow', 'change', e => {
+    state.archEffects.airflow = e.target.checked;
+    scheduleAutosave();
+    renderFrameAtTime(state.currentTime);
+  });
+  safeOn('chkArchFxSunbeams', 'change', e => {
+    state.archEffects.sunbeams = e.target.checked;
+    scheduleAutosave();
+    renderFrameAtTime(state.currentTime);
+  });
+  safeOn('chkArchFxPlumbing', 'change', e => {
+    state.archEffects.plumbing = e.target.checked;
+    scheduleAutosave();
+    renderFrameAtTime(state.currentTime);
+  });
+
+  // Wall height & camera lead sliders
   safeOn('wallHeightSlider', 'input', e => {
     const pct = clamp(parseInt(e.target.value, 10) || 76, 48, 98);
     state.wallCutScale = pct / 100;
     const lbl = document.getElementById('wallHeightLabel');
     const tag = pct < 62 ? 'Thấp' : (pct > 86 ? 'Cao' : 'Vừa đẹp');
     if (lbl) lbl.textContent = `${pct}% (${tag})`;
-    updateReadinessChecklist();
+    scheduleAutosave();
     renderFrameAtTime(state.currentTime);
   });
-
-  // v11.0 Camera Lead-Time slider (0.0s .. 1.2s, default 0.6s)
   safeOn('cameraLeadSlider', 'input', e => {
     const tenths = clamp(parseInt(e.target.value, 10) || 0, 0, 12);
     state.cameraLeadSec = tenths / 10;
     const lbl = document.getElementById('cameraLeadLabel');
     if (lbl) lbl.textContent = `${state.cameraLeadSec.toFixed(1)}s ${tenths === 6 ? '(Chuẩn dẫn hình)' : (tenths === 0 ? '(Cùng lúc)' : '(Đi trước thoại)')}`;
+    scheduleAutosave();
     renderFrameAtTime(state.currentTime);
   });
 
-  // v11.0 Channel Logo (TAT Build & Design) wiring
+  // Channel Logo wiring
   loadDefaultTatLogo();
   safeOn('chkLogoEnabled', 'change', e => { state.logoEnabled = e.target.checked; renderFrameAtTime(state.currentTime); });
   safeOn('chkLogoKeyBlack', 'change', e => { state.logoKeyBlack = e.target.checked; });
   safeOn('logoPosSelect', 'change', e => { state.logoPos = e.target.value; renderFrameAtTime(state.currentTime); });
   safeOn('logoOpacitySlider', 'input', e => {
-    const pct = clamp(parseInt(e.target.value, 10) || 38, 12, 85);
+    const pct = clamp(parseInt(e.target.value, 10) || 36, 12, 85);
     state.logoOpacity = pct / 100;
     const lbl = document.getElementById('logoOpacityLabel');
     if (lbl) lbl.textContent = `${pct}%`;
     renderFrameAtTime(state.currentTime);
   });
   safeOn('logoSizeSlider', 'input', e => {
-    const sz = clamp(parseInt(e.target.value, 10) || 155, 90, 280);
+    const sz = clamp(parseInt(e.target.value, 10) || 148, 90, 280);
     state.logoSize = sz;
     const lbl = document.getElementById('logoSizeLabel');
     if (lbl) lbl.textContent = `${sz}px`;
@@ -727,7 +874,7 @@ function bootApp() {
   });
   safeOn('btnResetTatLogo', 'click', () => {
     loadDefaultTatLogo();
-    showToast('Đã khôi phục logo TAT Build & Design!');
+    showToast('Đã khôi phục logo mặc định!');
   });
   safeOn('logoFileInput', 'change', async e => {
     const f = e.target.files && e.target.files[0];
@@ -740,13 +887,11 @@ function bootApp() {
       if (chk) chk.checked = true;
       renderFrameAtTime(state.currentTime);
       showToast('Đã nạp logo kênh mới!');
-    } catch (err) {
-      showToast('Không đọc được ảnh logo!');
-    }
+    } catch (err) { showToast('Không đọc được ảnh logo!'); }
     e.target.value = '';
   });
 
-  // 3-Floor Independent Blueprint Upload & AI Read
+  // 3-Floor Blueprint Upload & AI Read
   [1, 2, 3].forEach(f => {
     safeOn(`bpFile${f}`, 'change', async e => {
       const file = e.target.files && e.target.files[0];
@@ -782,25 +927,19 @@ function bootApp() {
     });
   });
 
-  // Hook Short Video (3-4s MP4/WebM) — auto-falls back to static Photo 1 if empty!
+  // Hook Video & Intro/Final Photos
   safeOn('introHookVideoInput', 'change', e => {
     const f = e.target.files && e.target.files[0];
     if (!f) return;
     if (state.introVideoUrl) { try { URL.revokeObjectURL(state.introVideoUrl); } catch (err) {} }
     const url = URL.createObjectURL(f);
     const v = document.createElement('video');
-    v.src = url;
-    v.muted = true;
-    v.playsInline = true;
-    v.loop = true;
-    v.preload = 'auto';
+    v.src = url; v.muted = true; v.playsInline = true; v.loop = true; v.preload = 'auto';
     v.onloadeddata = () => {
-      state.introVideoEl = v;
-      state.introVideoName = f.name;
-      state.introVideoUrl = url;
+      state.introVideoEl = v; state.introVideoName = f.name; state.introVideoUrl = url;
       const clr = document.getElementById('btnClearIntroVideo');
       if (clr) clr.classList.remove('hidden');
-      if (dom.introVideoStatus) dom.introVideoStatus.innerHTML = `✅ Video Hook: <b>${f.name}</b> (${(v.duration || 0).toFixed(1)}s) — ưu tiên chạy ở 3s đầu!`;
+      if (dom.introVideoStatus) dom.introVideoStatus.innerHTML = `✅ Video Hook: <b>${f.name}</b> (${(v.duration || 0).toFixed(1)}s)`;
       updateReadinessChecklist();
       renderFrameAtTime(state.currentTime);
       showToast(`Đã nạp Video Hook "${f.name}"!`);
@@ -813,12 +952,11 @@ function bootApp() {
     state.introVideoEl = null; state.introVideoName = ''; state.introVideoUrl = '';
     const clr = document.getElementById('btnClearIntroVideo');
     if (clr) clr.classList.add('hidden');
-    if (dom.introVideoStatus) dom.introVideoStatus.textContent = 'Để trống → web tự dùng Ảnh tĩnh 1 (Mở đầu).';
+    if (dom.introVideoStatus) dom.introVideoStatus.textContent = 'Tùy chọn chạy ở 3s đầu.';
     updateReadinessChecklist();
     renderFrameAtTime(state.currentTime);
   });
 
-  // Photo 1: Intro / Hook Photo (House angle 1 or Empty Land photo)
   safeOn('introHousePhotoInput', 'change', async e => {
     const f = e.target.files && e.target.files[0];
     if (!f) return;
@@ -827,7 +965,7 @@ function bootApp() {
       state.introHouseName = f.name;
       const clr = document.getElementById('btnClearIntroPhoto');
       if (clr) clr.classList.remove('hidden');
-      if (dom.introPhotoStatus) dom.introPhotoStatus.innerHTML = `✅ Ảnh 1 (Mở đầu): <b>${f.name}</b>${state.finalHouseImg ? '' : ' (cảnh cuối tự dùng ảnh này)'}`;
+      if (dom.introPhotoStatus) dom.introPhotoStatus.innerHTML = `✅ Ảnh 1: <b>${f.name}</b>`;
       updateReadinessChecklist();
       renderFrameAtTime(state.currentTime);
       showToast(`Đã nạp Ảnh Mở Đầu "${f.name}"!`);
@@ -838,12 +976,11 @@ function bootApp() {
     state.introHouseImg = null; state.introHouseName = '';
     const clr = document.getElementById('btnClearIntroPhoto');
     if (clr) clr.classList.add('hidden');
-    if (dom.introPhotoStatus) dom.introPhotoStatus.textContent = 'Đã gỡ Ảnh 1 (Mở đầu).';
+    if (dom.introPhotoStatus) dom.introPhotoStatus.textContent = 'Đã gỡ Ảnh 1.';
     updateReadinessChecklist();
     renderFrameAtTime(state.currentTime);
   });
 
-  // Photo 2: Closing / Finale House Photo (Different angle — falls back to Photo 1 if empty!)
   safeOn('finalHousePhotoInput', 'change', async e => {
     const f = e.target.files && e.target.files[0];
     if (!f) return;
@@ -852,7 +989,7 @@ function bootApp() {
       state.finalHouseName = f.name;
       const clr = document.getElementById('btnClearFinalPhoto');
       if (clr) clr.classList.remove('hidden');
-      if (dom.finalPhotoStatus) dom.finalPhotoStatus.innerHTML = `✅ Ảnh 2 (Chốt cuối): <b>${f.name}</b> — hiển thị góc nhìn riêng ở cảnh Hoàn Thiện cuối!`;
+      if (dom.finalPhotoStatus) dom.finalPhotoStatus.innerHTML = `✅ Ảnh 2: <b>${f.name}</b>`;
       updateReadinessChecklist();
       renderFrameAtTime(state.currentTime);
       showToast(`Đã nạp Ảnh Chốt Cuối "${f.name}"!`);
@@ -863,12 +1000,12 @@ function bootApp() {
     state.finalHouseImg = null; state.finalHouseName = '';
     const clr = document.getElementById('btnClearFinalPhoto');
     if (clr) clr.classList.add('hidden');
-    if (dom.finalPhotoStatus) dom.finalPhotoStatus.textContent = 'Để trống → cảnh cuối sẽ tự động dùng Ảnh 1.';
+    if (dom.finalPhotoStatus) dom.finalPhotoStatus.textContent = 'Tùy chọn nền cảnh CTA cuối.';
     updateReadinessChecklist();
     renderFrameAtTime(state.currentTime);
   });
 
-  // Custom Real Hook SFX MP3 upload
+  // Custom Hook SFX upload
   safeOn('customHookSfxInput', 'change', async e => {
     const f = e.target.files && e.target.files[0];
     if (!f) return;
@@ -878,9 +1015,9 @@ function bootApp() {
       state.customHookSfxName = f.name;
       const clr = document.getElementById('btnClearHookSfx');
       if (clr) clr.classList.remove('hidden');
-      if (dom.customSfxStatus) dom.customSfxStatus.innerHTML = `✅ Đang dùng file SFX thật: <b>${f.name}</b>!`;
+      if (dom.customSfxStatus) dom.customSfxStatus.innerHTML = `✅ Đang dùng file SFX Hook riêng: <b>${f.name}</b>!`;
       playLiveSfx('coin_rain');
-      showToast(`Đã nạp SFX thật "${f.name}"!`);
+      showToast(`Đã nạp SFX "${f.name}"!`);
     } catch (err) { showToast(`Lỗi đọc file SFX: ${err.message}`); }
     e.target.value = '';
   });
@@ -888,9 +1025,10 @@ function bootApp() {
     state.customHookSfxBuffer = null; state.customHookSfxName = '';
     const clr = document.getElementById('btnClearHookSfx');
     if (clr) clr.classList.add('hidden');
-    if (dom.customSfxStatus) dom.customSfxStatus.textContent = 'Đã quay lại bộ SFX mượt có vang phòng.';
+    if (dom.customSfxStatus) dom.customSfxStatus.textContent = 'Đã quay lại bộ SFX nền Web Audio API (15–20%).';
   });
 
+  // House Parameters & CTA Inputs
   const onParamChange = () => {
     const lw = document.getElementById('landWidthInput');
     const ld = document.getElementById('landDepthInput');
@@ -899,10 +1037,10 @@ function bootApp() {
     const as = document.getElementById('archStyleSelect');
     const dimChanged = (parseFloat(lw ? lw.value : state.landWidth) !== state.landWidth)
       || (parseFloat(ld ? ld.value : state.landDepth) !== state.landDepth);
-    state.landWidth = clamp(parseFloat(lw ? lw.value : 8) || 8, 3.5, 25);
-    state.landDepth = clamp(parseFloat(ld ? ld.value : 8) || 8, 6, 35);
-    state.floors = clamp(parseInt(fl ? fl.value : 2, 10) || 2, 1, 3);
-    state.roofStyle = rf ? rf.value : 'japanese';
+    state.landWidth = clamp(parseFloat(lw ? lw.value : 5) || 5, 3.5, 25);
+    state.landDepth = clamp(parseFloat(ld ? ld.value : 20) || 20, 6, 35);
+    state.floors = clamp(parseInt(fl ? fl.value : 3, 10) || 3, 1, 3);
+    state.roofStyle = rf ? rf.value : 'flat';
     if (as && as.value !== state.archStyle) {
       state.archStyle = as.value;
       state.floorLayouts = { 1: [], 2: [], 3: [] };
@@ -912,6 +1050,7 @@ function bootApp() {
     updateBuilderSummary();
     rebuildParametricHouse();
     updateReadinessChecklist();
+    scheduleAutosave();
     renderFrameAtTime(state.currentTime);
   };
   safeOn('landWidthInput', 'change', onParamChange);
@@ -921,24 +1060,40 @@ function bootApp() {
   safeOn('archStyleSelect', 'change', onParamChange);
   safeOn('btnAutoGenerateScenes', 'click', autoGenerateScenesFromCurrentHouse);
 
-  safeOn('seriesTagInput', 'input', e => { state.seriesTag = e.target.value; renderFrameAtTime(state.currentTime); });
-  safeOn('ctaLabelInput', 'input', e => { state.ctaLabel = e.target.value; renderFrameAtTime(state.currentTime); });
-  safeOn('nextTopicInput', 'input', e => { state.nextTopic = e.target.value; renderFrameAtTime(state.currentTime); });
+  safeOn('houseCodeInput', 'input', e => {
+    const code = e.target.value.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 14) || 'N520';
+    state.houseCode = code;
+    if (/Comment \[.*\] bên dưới/i.test(state.nextTopic || '')) {
+      state.nextTopic = buildDefaultCtaText(code);
+      const ntEl = document.getElementById('nextTopicInput');
+      if (ntEl) ntEl.value = state.nextTopic;
+    }
+    updateReadinessChecklist();
+    scheduleAutosave();
+    renderFrameAtTime(state.currentTime);
+  });
+  safeOn('seriesTagInput', 'input', e => { state.seriesTag = e.target.value; scheduleAutosave(); renderFrameAtTime(state.currentTime); });
+  safeOn('ctaLabelInput', 'input', e => { state.ctaLabel = e.target.value; scheduleAutosave(); renderFrameAtTime(state.currentTime); });
+  safeOn('nextTopicInput', 'input', e => { state.nextTopic = e.target.value; scheduleAutosave(); renderFrameAtTime(state.currentTime); });
 
+  // Stage quick toggles
   safeOn('chkRadarSpotlight', 'change', e => { state.radarSpotlight = e.target.checked; renderFrameAtTime(state.currentTime); });
   safeOn('chkRoomLabels', 'change', e => { state.showRoomLabels = e.target.checked; renderFrameAtTime(state.currentTime); });
   safeOn('chkArchHud', 'change', e => { state.archHud = e.target.checked; renderFrameAtTime(state.currentTime); });
   safeOn('chkSafeZone', 'change', e => { state.safeZone = e.target.checked; renderFrameAtTime(state.currentTime); });
-  safeOn('chkSfxEnabled', 'change', e => { state.sfxEnabled = e.target.checked; updateReadinessChecklist(); });
+  safeOn('chkSfxEnabled', 'change', e => syncSfxEnabledUI(e.target.checked));
+  safeOn('chkSfxEnabled2', 'change', e => syncSfxEnabledUI(e.target.checked));
   safeOn('chkSunsetMode', 'change', e => { state.forceSunset = e.target.checked; renderFrameAtTime(state.currentTime); });
   safeOn('chkPostFxExport', 'change', e => { state.postFxOnExport = e.target.checked; updateReadinessChecklist(); });
   safeOn('chkTiltShift', 'change', e => { state.tiltShift = e.target.checked; renderFrameAtTime(state.currentTime); });
   safeOn('sfxVolumeRange', 'input', e => {
-    const pct = parseInt(e.target.value, 10) || 0;
+    const pct = clamp(parseInt(e.target.value, 10) || 0, 0, 50);
     state.sfxVolume = pct / 100;
     const lbl = document.getElementById('sfxVolLabel');
-    if (lbl) lbl.textContent = `${pct}%`;
+    const tag = (pct >= 14 && pct <= 22) ? ' (Nhẹ nền)' : '';
+    if (lbl) lbl.textContent = `${pct}%${tag}`;
     updateReadinessChecklist();
+    scheduleAutosave();
   });
 
   safeOn('btnParseScript', 'click', applyScriptFromBox);
@@ -951,6 +1106,7 @@ function bootApp() {
     const at = Math.max(1, state.scenes.length - 1);
     state.scenes.splice(at, 0, normalizeScene({
       layout: 'room_tour', floor: 1, targetRoom: 'living', camera: 'low_hero', transition: 'zoom_punch', sfx: 'room_pop',
+      effects: { airflow: false, sunbeams: false, plumbing: false },
       title: 'GÓC KHÔNG GIAN MỚI', subtitle: 'TỐI ƯU ÁNH SÁNG & CÔNG NĂNG', highlight: 'THIẾT KẾ HIỆN ĐẠI', duration: 5.0
     }, at, state.scenes.length + 1));
     recalcTimeline();
@@ -958,14 +1114,16 @@ function bootApp() {
   });
 
   safeOn('btnCopyVoiceover', 'click', async () => {
-    const txt = state.scenes.map(s => (s.voice || s.title || '').trim()).filter(Boolean).join('\n\n');
+    const txt = (state.voiceoverText && state.voiceoverText.trim())
+      ? state.voiceoverText.trim()
+      : state.scenes.map(s => (s.voice || s.title || '').trim()).filter(Boolean).join('\n\n');
     const ok = await copyText(txt);
-    showToast(ok ? 'Đã copy toàn bộ lời thoại dán vào ElevenLabs!' : 'Không tự copy được.');
+    showToast(ok ? 'Đã copy toàn bộ lời thoại để dán vào ElevenLabs / TTS!' : 'Không tự copy được.');
   });
 
   safeOn('btnCopyPrompt', 'click', async () => {
     const ok = await copyText(buildMasterAiPromptV5());
-    showToast(ok ? 'Đã copy Prompt AI Chuẩn v10.0!' : 'Không tự copy được.');
+    showToast(ok ? 'Đã copy Prompt mẫu JSON v14.0!' : 'Không tự copy được.');
   });
 
   const scrub = document.getElementById('timelineScrub');
@@ -978,6 +1136,7 @@ function bootApp() {
     });
   }
 
+  // Audio / Voice / BGM / Export wiring
   safeOn('btnRecordMic', 'click', toggleMicRecording);
   safeOn('audioFileInput', 'change', async e => {
     const f = e.target.files && e.target.files[0];
@@ -1019,9 +1178,8 @@ function bootApp() {
   });
 
   safeOn('exportFps', 'change', updateReadinessChecklist);
-  safeOn('btnExportVideo', 'click', exportMp41080p);
+  safeOn('btnExportVideo', 'click', () => exportMp41080p());
 
-  // v13.0 Declutter Text & Interior AI Photos toggles
   safeOn('chkDeclutterText', 'change', e => {
     state.declutterText = e.target.checked;
     updateReadinessChecklist();
@@ -1040,7 +1198,6 @@ function bootApp() {
     renderFrameAtTime(state.currentTime);
   });
 
-  // v13.0 BGM (Background Music) wiring
   safeOn('bgmFileInput', 'change', async e => {
     const f = e.target.files && e.target.files[0];
     if (f) {
@@ -1051,9 +1208,8 @@ function bootApp() {
   });
   safeOn('btnClearBgm', 'click', () => {
     stopLiveBgm();
-    state.bgmBuffer = null;
-    state.bgmFileName = '';
-    if (dom.bgmStatusBox) dom.bgmStatusBox.textContent = 'Chưa nạp nhạc nền. Nạp 1 bản nhạc nhẹ (.mp3) sẽ giúp video bớt khô và giữ chân người xem tốt hơn!';
+    state.bgmBuffer = null; state.bgmFileName = '';
+    if (dom.bgmStatusBox) dom.bgmStatusBox.textContent = 'Chưa nạp nhạc nền.';
     updateReadinessChecklist();
     showToast('Đã gỡ nhạc nền BGM.');
   });
@@ -1068,17 +1224,14 @@ function bootApp() {
     }
   });
 
-  // v13.0 Reset Project button (clears localStorage autosave)
   safeOn('btnResetProject', 'click', () => {
     if (!confirm('Khôi phục dự án về mặc định (xóa bản lưu tạm hiện tại)?')) return;
     try { localStorage.removeItem(AUTOSAVE_KEY); } catch (e) {}
     location.reload();
   });
 
-  // Render Room Interior AI Photo uploader grid
   renderRoomPhotoGrid();
 
-  // Boot: restore autosaved project if available, else generate default house
   const restored = tryRestoreAutosave();
   updateBuilderSummary();
   rebuildParametricHouse();
@@ -1096,7 +1249,7 @@ function bootApp() {
   const eng = document.getElementById('engineStatus');
   if (eng) {
     eng.className = 'pill pill-ok';
-    eng.textContent = state.threeReady ? 'v13.0 3D-PRO ✓' : '2D Fallback';
+    eng.textContent = state.threeReady ? 'v14.0 PBR 3D ✓' : '2D Fallback';
   }
   state.rafId = requestAnimationFrame(animationLoop);
 }

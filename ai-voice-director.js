@@ -1,0 +1,554 @@
+/* NHÀ 3D AI STUDIO v14.0 — VOICEOVER-TO-3D GEMINI AI DIRECTOR
+   1-Step Workflow: Paste Vietnamese Voiceover -> Gemini JSON -> Full 3D House + Scenes + Effects + Cost + CTA */
+
+const SAMPLE_VOICEOVER_VI = `Đất 5 nhân 20 mét xây nhà phố 3 tầng hiện đại sao cho vừa đậu được ô tô 7 chỗ vừa sáng thoáng từng góc?
+Tầng 1 phía trước chừa sân đậu xe 7 chỗ rộng rãi, bước vào là phòng khách sang trọng liên thông cầu thang và giếng trời giữa nhà.
+Phía sau là khu bếp ăn rộng thoáng, một nhà vệ sinh cuối nhà và sân sau giúp lấy sáng từ giếng trời và tạo luồng gió đối lưu mát mẻ xuyên suốt tầng trệt.
+Lên tầng 2 bố trí Phòng ngủ 1 phía trước có ban công đón nắng và Phòng ngủ 2 phía sau yên tĩnh, khu WC được xếp đồng trục đường ống kỹ thuật thẳng hàng từ tầng 1 lên tầng 3 giúp tối ưu thi công và dễ bảo trì.
+Lên tầng 3 phía trước là sân thượng và phòng thờ trang nghiêm, phía sau là Phòng ngủ 3 cùng sân phơi thông gió cực thoáng.
+Tổng dự toán tham khảo mẫu nhà này khoảng 2,1 tỷ đồng, trong đó phần thô 1,1 tỷ, hoàn thiện 650 triệu và nội thất 350 triệu.
+Comment N520 bên dưới để nhận miễn phí bản vẽ kích thước chi tiết và list thiết bị hoàn thiện nhé!`;
+
+/* ==========================================================================
+   RESILIENT GEMINI API CALLER (STABLE 3.x MODELS + AUTO 404 & LISTMODELS FALLBACK)
+   ========================================================================== */
+async function discoverLiveGeminiModels(apiKey) {
+  try {
+    const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+    if (!resp.ok) return [];
+    const data = await resp.json();
+    const list = Array.isArray(data.models) ? data.models : [];
+    const usable = list
+      .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+      .map(m => String(m.name || '').replace(/^models\//, ''))
+      .filter(name => /^gemini-/i.test(name) && !/embedding|tts|image|imagen|veo|live|audio-preview|transcribe/i.test(name));
+
+    // Prioritize stable newest Flash models first for fast accurate JSON
+    usable.sort((a, b) => {
+      const score = n => {
+        let s = 0;
+        if (/flash/i.test(n)) s += 50;
+        if (/3\.8/.test(n)) s += 30;
+        else if (/3\.6/.test(n)) s += 28;
+        else if (/3\.5-flash-lite/.test(n)) s += 26;
+        else if (/3\.5/.test(n)) s += 24;
+        else if (/2\.5-flash-lite/.test(n)) s += 20;
+        else if (/2\.5-flash/.test(n)) s += 18;
+        if (/preview|exp/i.test(n)) s -= 10;
+        return s;
+      };
+      return score(b) - score(a);
+    });
+    return usable;
+  } catch (e) {
+    return [];
+  }
+}
+
+function safeParseGeminiJson(rawText) {
+  let cleaned = String(rawText || '').trim();
+  // Strip markdown code fences if any
+  cleaned = cleaned.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch (e) {
+    // Attempt extracting outermost JSON object or array
+    const firstObj = cleaned.indexOf('{');
+    const lastObj = cleaned.lastIndexOf('}');
+    if (firstObj >= 0 && lastObj > firstObj) {
+      return JSON.parse(cleaned.slice(firstObj, lastObj + 1));
+    }
+    const firstArr = cleaned.indexOf('[');
+    const lastArr = cleaned.lastIndexOf(']');
+    if (firstArr >= 0 && lastArr > firstArr) {
+      return JSON.parse(cleaned.slice(firstArr, lastArr + 1));
+    }
+    throw e;
+  }
+}
+
+async function callGeminiJsonApi({ apiKey, model, systemInstruction, parts, temperature = 0.15, onStatus }) {
+  const key = String(apiKey || '').trim();
+  if (!key) throw new Error('Thiếu Gemini API Key');
+
+  const baseCandidates = [model, ...(typeof GEMINI_MODEL_FALLBACKS !== 'undefined' ? GEMINI_MODEL_FALLBACKS : ['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-2.5-flash-lite'])]
+    .filter((v, idx, arr) => v && arr.indexOf(v) === idx);
+
+  const payloadObj = {
+    contents: [{ role: 'user', parts }],
+    generationConfig: {
+      temperature,
+      responseMimeType: 'application/json'
+    }
+  };
+  if (systemInstruction) {
+    payloadObj.systemInstruction = { parts: [{ text: systemInstruction }] };
+  }
+  const payloadBody = JSON.stringify(payloadObj);
+
+  let triedDiscovery = false;
+  let lastErr = '';
+
+  for (let i = 0; i < baseCandidates.length; i++) {
+    const m = baseCandidates[i];
+    if (i > 0 && typeof onStatus === 'function') {
+      onStatus(`⏳ Model trước không khả dụng, tự động chuyển sang <b>${m}</b>...`);
+    }
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(key)}`;
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: payloadBody
+    });
+
+    if (resp.ok) {
+      const data = await resp.json();
+      const cand = data && data.candidates && data.candidates[0];
+      const partsOut = cand && cand.content && cand.content.parts ? cand.content.parts : [];
+      const text = partsOut.map(p => p.text || '').join('').trim();
+      if (!text) throw new Error(`Model ${m} trả về phản hồi rỗng.`);
+      const parsed = safeParseGeminiJson(text);
+      return { parsed, modelUsed: m };
+    }
+
+    const errTxt = await resp.text();
+    lastErr = `HTTP ${resp.status} (${m}): ${errTxt.slice(0, 220)}`;
+
+    // If 404 or model not found/supported, append suggested model or live ListModels discovery
+    if (resp.status === 404 || /not found|not supported/i.test(errTxt)) {
+      const sug = errTxt.match(/models\/(gemini-[a-zA-Z0-9._-]+)/);
+      if (sug && sug[1] && !baseCandidates.includes(sug[1])) {
+        baseCandidates.splice(i + 1, 0, sug[1]);
+      }
+      if (i === baseCandidates.length - 1 && !triedDiscovery) {
+        triedDiscovery = true;
+        if (typeof onStatus === 'function') onStatus('⏳ Đang tự dò danh sách model khả dụng cho API Key của bạn...');
+        const liveModels = await discoverLiveGeminiModels(key);
+        liveModels.forEach(lm => {
+          if (!baseCandidates.includes(lm)) baseCandidates.push(lm);
+        });
+      }
+      continue;
+    }
+
+    // For 400/401/403/429 fail fast with clear message
+    if (resp.status === 401 || resp.status === 403) {
+      throw new Error(`API Key không hợp lệ hoặc bị giới hạn quyền (${resp.status}).`);
+    }
+    if (resp.status === 429) {
+      // Try next lighter model on quota limit
+      continue;
+    }
+    break;
+  }
+
+  throw new Error(lastErr || 'Không kết nối được tới Gemini API.');
+}
+
+/* ==========================================================================
+   STRICT SYSTEM PROMPT FOR VOICEOVER-TO-3D ARCHITECTURAL JSON GENERATION
+   ========================================================================== */
+const VOICE_TO_3D_SYSTEM_PROMPT = `Bạn là Kiến trúc sư trưởng & Đạo diễn video 3D chuyên nghiệp cho ứng dụng "Nhà 3D AI Studio".
+Nhiệm vụ của bạn: Đọc kỹ LỜI THOẠI TIẾNG VIỆT của người dùng và trả về ĐÚNG 1 ĐỐI TƯỢNG JSON HỢP LỆ (không markdown, không giải thích ngoài JSON) khớp 100% cấu trúc dữ liệu scene của ứng dụng.
+
+QUY TẮC CỐT LÕI — BẮT BUỘC TUÂN THỦ 100%:
+1. KHỚP TUYỆT ĐỐI LỜI THOẠI ↔ VẬT THỂ 3D & NHÃN PHÒNG:
+   - Nếu lời thoại nói "đậu xe 7 chỗ", "sân đậu xe", "đỗ ô tô", "gara" -> PHẢI dựng phòng có key: "parking", label: "Sân đậu xe 7 chỗ" (hoặc đúng cụm từ thoại) và house.parkingMode: "car" (hoặc "car_bikes" nếu có nhắc xe máy). TUYỆT ĐỐI KHÔNG dựng "koi_pond" (hồ cá Koi) trừ khi lời thoại nhắc rõ "hồ cá" hoặc "cá Koi"!
+   - Nếu lời thoại nói "sân sau" -> PHẢI dùng key: "backyard", đặt ở cuối nhà (z: 0.00) và ghi label: "Sân sau". TUYỆT ĐỐI KHÔNG dùng key "terrace" hay ghi nhãn "Ban công"!
+   - Nếu lời thoại nói "sân phơi" / "giặt phơi" -> PHẢI dùng key: "laundry", label: "Sân phơi" (hoặc "Giặt phơi").
+   - Nếu lời thoại nói "giếng trời" -> dùng key: "atrium" (hoặc kết hợp cạnh "stairs"), label: "Giếng trời".
+   - Đánh số "Phòng ngủ 1", "Phòng ngủ 2", "Phòng ngủ 3", "Phòng ngủ Master" CHÍNH XÁC 100% theo đúng thứ tự xuất hiện trong lời thoại (dùng các key: "bedroom1", "bedroom2", "bedroom3", "master").
+   - Mỗi tầng phải là danh sách phòng có tọa độ chuẩn hóa (x, z, w, d) trong khoảng 0.0..1.0, KHÔNG CHỒNG LẤN, phủ kín diện tích lô đất. Quy ước tọa độ: z = 0.0 là PHÍA SAU NHÀ (Sân sau / WC sau / Sân phơi), z = 1.0 là MẶT TIỀN PHÍA TRƯỚC (Sân đậu xe / Ban công / Sân trước).
+   - Các key phòng hợp lệ DUY NHẤT: "parking", "koi_pond", "garden", "lobby", "living", "stairs", "atrium", "kitchen", "backyard", "master", "bedroom1", "bedroom2", "bedroom3", "wc1", "wc2", "lounge", "common", "laundry", "terrace".
+
+2. TỰ ĐỘNG BẬT HIỆU ỨNG PHÂN TÍCH KIẾN TRÚC 3D TRONG TỪNG CẢNH:
+   Mỗi phần tử trong "scenes" phải có object "effects": { "airflow": boolean, "sunbeams": boolean, "plumbing": boolean }:
+   - Bật "airflow": true khi câu thoại của cảnh nhắc tới thông gió, đối lưu, luồng gió, gió mát, sân sau, sân phơi, thoáng khí.
+   - Bật "sunbeams": true khi câu thoại nhắc tới giếng trời, lấy sáng, ánh sáng tự nhiên, nắng tự nhiên, thông tầng.
+   - Bật "plumbing": true khi câu thoại nhắc tới trục WC, đường ống nước, hộp kỹ thuật, WC thẳng hàng / đồng trục.
+
+3. TỰ ĐỘNG TRÍCH XUẤT BẢNG DỰ TOÁN & MÃ NHÀ CTA:
+   - Trích xuất chính xác tổng kinh phí và 3 hạng mục (Phần thô / Hoàn thiện / Nội thất) từ lời thoại vào "costBreakdown": { "total": "...", "items": ["Phần thô: ...", "Hoàn thiện: ...", "Nội thất: ..."] }. Nếu lời thoại có nhắc dự toán/chi phí, BẮT BUỘC tạo 1 cảnh có layout: "ending_cost_hero" với specs chính là 3 hạng mục dự toán đó.
+   - Trích xuất mã nhà (ví dụ: N520, NP3T, BT815...) từ lời thoại; nếu thoại chưa nêu mã nhà, tự tạo mã ngắn gọn theo kích thước (VD: đất 5x20 -> "N520").
+   - Đặt CTA cuối theo đúng mẫu: "Comment [MÃ NHÀ] bên dưới — Nhận miễn phí Bản vẽ kích thước & List thiết bị hoàn thiện". TUYỆT ĐỐI KHÔNG ghi chữ "ZALO:" hay số điện thoại giả.
+
+4. CHIA CẢNH KHỚP NGUYÊN VĂN LỜI THOẠI:
+   - Chia toàn bộ lời thoại thành 6–9 cảnh mạch lạc, theo đúng thứ tự người đọc nói. Trường "voice" của các cảnh ghép lại phải chứa trọn vẹn lời thoại gốc của người dùng.
+   - Cảnh 1 dùng 1 trong các hook: "hero_photo_hook" | "size_challenge_hook" | "budget_hook" | "compare_split_hook".
+   - Các cảnh giới thiệu từng tầng dùng: "build_floor1" (tầng 1), "room_tour" (đi tiếp trên cùng tầng), "build_upper_floor" (khi lên tầng 2, tầng 3). Đặt "floor" đúng số tầng (1..3) và "tourStops" là mảng các key phòng có thật trên tầng đó theo ĐÚNG THỨ TỰ câu thoại nhắc đến!
+   - Cảnh kết dự toán/tổng thể dùng "ending_cost_hero" (nếu có dự toán) hoặc "exploded_floors" / "ending_assemble" / "ending_elevator".
+   - Cảnh cuối cùng dùng "final_house_reveal" (hoặc "price_cta").
+   - "layout" hợp lệ: "hero_photo_hook", "budget_hook", "size_challenge_hook", "compare_split_hook", "build_floor1", "room_tour", "build_upper_floor", "exploded_floors", "ending_assemble", "ending_elevator", "ending_cost_hero", "final_house_reveal", "price_cta".
+   - "camera" hợp lệ: "auto", "walkthrough", "front_to_back", "top_down_zoom", "low_hero", "orbit_180", "orbit_arc", "top_to_iso", "zoom_in", "zoom_out", "pan_lr".
+   - "transition" hợp lệ: "morph_cross", "zoom_punch", "whip_pan", "wipe_glow", "flash_cut".
+   - "sfx" hợp lệ: "auto", "whoosh_deep", "coin_rain", "build_thud", "floor_lift", "room_pop", "stamp_slam", "cta_chime".
+   - "title" <= 7 từ IN HOA sắc gọn; "subtitle" <= 11 từ; "specs" đúng 3 mục ngắn gọn.
+
+CẤU TRÚC JSON BẮT BUỘC TRẢ VỀ:
+{
+  "house": {
+    "landWidth": 5,
+    "landDepth": 20,
+    "floors": 3,
+    "roofStyle": "flat",
+    "parkingMode": "car",
+    "houseCode": "N520",
+    "seriesTag": "NHÀ PHỐ 5×20M • 3 TẦNG HIỆN ĐẠI"
+  },
+  "costBreakdown": {
+    "total": "2,1 TỶ",
+    "items": ["Phần thô: 1,1 Tỷ", "Hoàn thiện: 650 Triệu", "Nội thất: 350 Triệu"]
+  },
+  "cta": {
+    "houseCode": "N520",
+    "label": "NHẬN MIỄN PHÍ BẢN VẼ & LIST THIẾT BỊ",
+    "text": "Comment [N520] bên dưới — Nhận miễn phí Bản vẽ kích thước & List thiết bị hoàn thiện"
+  },
+  "floorLayouts": {
+    "1": [
+      { "key": "parking", "label": "Sân đậu xe 7 chỗ", "x": 0.0, "z": 0.76, "w": 1.0, "d": 0.24 }
+    ],
+    "2": [],
+    "3": []
+  },
+  "scenes": [
+    {
+      "layout": "size_challenge_hook",
+      "floor": 1,
+      "targetRoom": "all",
+      "tourStops": [],
+      "camera": "top_to_iso",
+      "transition": "morph_cross",
+      "sfx": "whoosh_deep",
+      "effects": { "airflow": false, "sunbeams": false, "plumbing": false },
+      "title": "NHÀ PHỐ 5×20M 3 TẦNG",
+      "subtitle": "ĐẬU Ô TÔ 7 CHỖ • SÁNG THOÁNG TỪNG GÓC",
+      "highlight": "MỔ XẺ CÔNG NĂNG CHI TIẾT",
+      "stamp": "MẪU CHUẨN",
+      "specs": ["Đất 5×20m", "3 Tầng Full", "Sân đậu xe 7 chỗ"],
+      "voice": "...",
+      "duration": 5.0
+    }
+  ]
+}`;
+
+/* ==========================================================================
+   DETERMINISTIC SPEECH-TO-3D POST-VALIDATOR & STATE APPLICATOR
+   ========================================================================== */
+function sanitizeFloorRooms(rawRooms, floorNum, fullVoiceLower) {
+  if (!Array.isArray(rawRooms) || !rawRooms.length) return [];
+  const wantsParking = /(đậu xe|đỗ xe|ô tô|7 chỗ|4 chỗ|gara|sân xe)/i.test(fullVoiceLower);
+  const wantsKoi = /(hồ cá|cá koi|hồ koi)/i.test(fullVoiceLower);
+  const wantsBackyard = /(sân sau)/i.test(fullVoiceLower);
+
+  const cleaned = rawRooms.map(r => {
+    let k = ROOM_CATALOG[r.key] ? r.key : 'living';
+    let lbl = String(r.label || (ROOM_CATALOG[k] && ROOM_CATALOG[k].label) || 'Phòng').trim();
+    const rx = clamp(Number(r.x) || 0, 0, 0.92);
+    const rz = clamp(Number(r.z) || 0, 0, 0.92);
+    const rw = clamp(Number(r.w) || 0.35, 0.10, 1.0 - rx);
+    const rd = clamp(Number(r.d) || 0.25, 0.08, 1.0 - rz);
+    const cz = rz + rd * 0.5;
+
+    // Guard 1: NEVER spawn Koi pond if voice asks for car parking and does NOT mention Koi!
+    if (floorNum === 1 && k === 'koi_pond' && !wantsKoi) {
+      k = wantsParking ? 'parking' : 'garden';
+      if (/koi|hồ cá/i.test(lbl)) lbl = wantsParking ? 'Sân đậu xe' : 'Sân trước';
+    }
+    if (floorNum === 1 && wantsParking && !wantsKoi && (k === 'garden') && cz >= 0.65 && /xe|ô tô|gara/i.test(lbl)) {
+      k = 'parking';
+    }
+
+    // Guard 2: Rear outdoor space on Floor 1 MUST be 'backyard' ("Sân sau"), NEVER "Ban công"!
+    if (floorNum === 1 && (k === 'terrace' || k === 'garden' || /sân sau/i.test(lbl)) && (cz < 0.32 || /sân sau/i.test(lbl))) {
+      k = 'backyard';
+      if (!/sân sau/i.test(lbl)) lbl = 'Sân sau';
+    }
+    if (floorNum === 1 && k === 'backyard' && /ban công/i.test(lbl)) {
+      lbl = 'Sân sau';
+    }
+
+    // Guard 3: Laundry / Sân phơi
+    if (/sân phơi|giặt phơi/i.test(lbl)) {
+      k = 'laundry';
+    }
+
+    // Guard 4: Giếng trời
+    if (/giếng trời/i.test(lbl) && k !== 'stairs' && k !== 'backyard') {
+      k = 'atrium';
+    }
+
+    // Guard 5: Explicit bedroom numbering from label
+    if (/phòng ngủ\s*(?:số\s*)?3\b/i.test(lbl)) k = 'bedroom3';
+    else if (/phòng ngủ\s*(?:số\s*)?2\b/i.test(lbl)) k = 'bedroom2';
+    else if (/phòng ngủ\s*(?:số\s*)?1\b/i.test(lbl)) k = 'bedroom1';
+    else if (/master|ngủ lớn/i.test(lbl)) k = 'master';
+
+    return {
+      key: k,
+      label: simplifyRoomName(lbl, k, floorNum),
+      x: Math.round(rx * 1000) / 1000,
+      z: Math.round(rz * 1000) / 1000,
+      w: Math.round(rw * 1000) / 1000,
+      d: Math.round(rd * 1000) / 1000
+    };
+  });
+
+  // Ensure Floor 1 has a parking room if voice explicitly requested car parking and none exists
+  if (floorNum === 1 && wantsParking && !cleaned.some(r => r.key === 'parking')) {
+    const frontRoom = cleaned.find(r => (r.z + r.d * 0.5) >= 0.68 && (r.key === 'garden' || r.key === 'koi_pond' || r.key === 'lobby'));
+    if (frontRoom) {
+      frontRoom.key = 'parking';
+      frontRoom.label = /7 chỗ/i.test(fullVoiceLower) ? 'Sân đậu xe 7 chỗ' : 'Sân đậu xe ô tô';
+    }
+  }
+
+  // Ensure Floor 1 backyard has exact label "Sân sau" if mentioned
+  if (floorNum === 1 && wantsBackyard) {
+    cleaned.forEach(r => {
+      if (r.key === 'backyard' && !/sân sau/i.test(r.label)) r.label = 'Sân sau';
+    });
+  }
+
+  // Normalize bounding span to cleanly fill 0..1 without empty outer margin
+  if (cleaned.length >= 2) {
+    let minX = 1, maxX = 0, minZ = 1, maxZ = 0;
+    cleaned.forEach(r => {
+      minX = Math.min(minX, r.x); maxX = Math.max(maxX, r.x + r.w);
+      minZ = Math.min(minZ, r.z); maxZ = Math.max(maxZ, r.z + r.d);
+    });
+    const spanX = maxX - minX, spanZ = maxZ - minZ;
+    if (spanX > 0.3 && spanZ > 0.3 && (spanX < 0.94 || spanZ < 0.94)) {
+      cleaned.forEach(r => {
+        r.x = clamp(Math.round(((r.x - minX) / spanX) * 1000) / 1000, 0, 0.94);
+        r.z = clamp(Math.round(((r.z - minZ) / spanZ) * 1000) / 1000, 0, 0.94);
+        r.w = clamp(Math.round((r.w / spanX) * 1000) / 1000, 0.08, 1.0);
+        r.d = clamp(Math.round((r.d / spanZ) * 1000) / 1000, 0.08, 1.0);
+      });
+    }
+  }
+
+  return cleaned;
+}
+
+function applyAiVoice3DResult(parsed, originalVoiceover) {
+  const voiceLower = String(originalVoiceover || '').toLowerCase();
+  const house = parsed.house || {};
+
+  // 1. House dimensions, floors, roof & parkingMode
+  const lw = clamp(Number(house.landWidth) || state.landWidth || 5, 3.5, 25);
+  const ld = clamp(Number(house.landDepth) || state.landDepth || 20, 6, 35);
+  const fl = clamp(parseInt(house.floors, 10) || state.floors || 2, 1, 3);
+  const validRoofs = ['flat', 'shed_wood', 'japanese', 'thai', 'terrace'];
+  const roofStyle = validRoofs.includes(house.roofStyle) ? house.roofStyle : 'flat';
+
+  let parkingMode = ['car', 'car_bikes', 'bikes', 'empty'].includes(house.parkingMode) ? house.parkingMode : 'car';
+  if (/(ô tô|7 chỗ|4 chỗ|đậu xe|đỗ xe|gara)/i.test(voiceLower)) {
+    parkingMode = /xe máy/i.test(voiceLower) ? 'car_bikes' : 'car';
+  } else if (/xe máy/i.test(voiceLower)) {
+    parkingMode = 'bikes';
+  }
+
+  state.landWidth = lw;
+  state.landDepth = ld;
+  state.floors = fl;
+  state.roofStyle = roofStyle;
+  state.parkingMode = parkingMode;
+
+  // 2. House Code & CTA (ZERO "ZALO:"!)
+  const rawCode = (parsed.cta && parsed.cta.houseCode) || house.houseCode || `N${Math.round(lw)}${Math.round(ld)}`;
+  const houseCode = String(rawCode).trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 12) || `N${Math.round(lw)}${Math.round(ld)}`;
+  state.houseCode = houseCode;
+  state.seriesTag = String(house.seriesTag || `NHÀ ${lw}×${ld}M • ${fl} TẦNG HIỆN ĐẠI`).replace(/zalo\s*:?/gi, '').trim().slice(0, 46);
+  state.ctaLabel = String((parsed.cta && parsed.cta.label) || 'NHẬN MIỄN PHÍ BẢN VẼ & LIST THIẾT BỊ').replace(/zalo\s*:?/gi, '').trim().slice(0, 44);
+  const aiCtaText = String((parsed.cta && parsed.cta.text) || '').replace(/zalo\s*:?/gi, '').trim();
+  state.nextTopic = (aiCtaText && aiCtaText.includes(houseCode)) ? aiCtaText : buildDefaultCtaText(houseCode);
+
+  // 3. Cost Breakdown (Phần thô / Hoàn thiện / Nội thất)
+  const cb = parsed.costBreakdown || {};
+  const cbItems = Array.isArray(cb.items) && cb.items.length
+    ? cb.items.map(s => String(s).trim()).filter(Boolean).slice(0, 3)
+    : ['Phần thô: 50%', 'Hoàn thiện: 35%', 'Nội thất: 15%'];
+  state.costBreakdown = {
+    total: String(cb.total || '').trim(),
+    items: cbItems
+  };
+
+  // 4. Floor Layouts (1..N) with strict speech-to-3D post-validation
+  const rawLayouts = parsed.floorLayouts || {};
+  state.floorLayouts = { 1: [], 2: [], 3: [] };
+  state.aiSourceFlags = { 1: false, 2: false, 3: false };
+  for (let f = 1; f <= fl; f++) {
+    const rooms = sanitizeFloorRooms(rawLayouts[String(f)] || rawLayouts[f], f, voiceLower);
+    if (rooms.length) {
+      state.floorLayouts[f] = rooms;
+      state.aiSourceFlags[f] = true;
+    }
+  }
+
+  // 5. Scenes with effects + exact speech-synced guardrails
+  const rawScenes = Array.isArray(parsed.scenes) ? parsed.scenes : [];
+  if (!rawScenes.length) {
+    throw new Error('AI không trả về danh sách cảnh (scenes).');
+  }
+
+  state.scenes = rawScenes.map((raw, idx) => {
+    const sc = normalizeScene(raw, idx, rawScenes.length);
+    // Strip any accidental "ZALO:" from highlight/subtitle
+    sc.highlight = sc.highlight.replace(/zalo\s*:?/gi, '').trim();
+    sc.subtitle = sc.subtitle.replace(/zalo\s*:?/gi, '').trim();
+
+    // Merge AI-specified effects + keyword auto-detection
+    const rawFx = (raw && typeof raw.effects === 'object' && raw.effects) ? raw.effects : {};
+    const corpus = `${sc.voice} ${sc.title} ${sc.subtitle} ${(sc.specs || []).join(' ')}`;
+    sc.effects = {
+      airflow: !!(rawFx.airflow || (typeof ARCH_EFFECT_KEYWORDS !== 'undefined' && ARCH_EFFECT_KEYWORDS.airflow.test(corpus))),
+      sunbeams: !!(rawFx.sunbeams || (typeof ARCH_EFFECT_KEYWORDS !== 'undefined' && ARCH_EFFECT_KEYWORDS.sunbeams.test(corpus))),
+      plumbing: !!(rawFx.plumbing || (typeof ARCH_EFFECT_KEYWORDS !== 'undefined' && ARCH_EFFECT_KEYWORDS.plumbing.test(corpus)))
+    };
+
+    // Ensure ending_cost_hero uses the extracted costBreakdown items!
+    if (sc.layout === 'ending_cost_hero' && state.costBreakdown.items.length >= 2) {
+      sc.specs = state.costBreakdown.items.slice(0, 3);
+    }
+    return sc;
+  });
+
+  // Keep Auto effects active so scene-specific airflow/sunbeams/plumbing animate automatically!
+  state.archEffects.auto = true;
+
+  // Sync form inputs in DOM
+  const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = String(v); };
+  const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = !!v; };
+  setVal('landWidthInput', state.landWidth);
+  setVal('landDepthInput', state.landDepth);
+  setVal('floorCountSelect', state.floors);
+  setVal('roofStyleSelect', state.roofStyle);
+  setVal('parkingModeSelect', state.parkingMode);
+  setVal('houseCodeInput', state.houseCode);
+  setVal('seriesTagInput', state.seriesTag);
+  setVal('ctaLabelInput', state.ctaLabel);
+  setVal('nextTopicInput', state.nextTopic);
+  setChk('chkArchFxAuto', true);
+
+  // Rebuild 3D model + Architectural Analysis Effects + Timeline + Preview
+  rebuildParametricHouse();
+  updateBuilderSummary();
+  updateHookButtonsUI();
+  updateEndingButtonsUI();
+  if (state.audioBuffer) {
+    autoSyncScenesByVoice(state.audioBuffer, getSelectedSpeed());
+  } else {
+    recalcTimeline();
+  }
+  renderSceneEditorList();
+  renderAiBuildSummary();
+  selectSceneForEdit(0, true);
+}
+
+function renderAiBuildSummary() {
+  if (!dom.aiBuildSummary) return;
+  const floorSummaries = [];
+  for (let f = 1; f <= state.floors; f++) {
+    const rms = getRoomsForFloor(f).map(r => r.label).join(' · ');
+    floorSummaries.push(`<div><b>Tầng ${f}:</b> ${rms}</div>`);
+  }
+  const fxCount = {
+    airflow: state.scenes.filter(s => s.effects && s.effects.airflow).length,
+    sunbeams: state.scenes.filter(s => s.effects && s.effects.sunbeams).length,
+    plumbing: state.scenes.filter(s => s.effects && s.effects.plumbing).length
+  };
+  const fxBadges = [];
+  if (fxCount.airflow) fxBadges.push(`💨 Luồng gió (${fxCount.airflow} cảnh)`);
+  if (fxCount.sunbeams) fxBadges.push(`☀️ Tia nắng giếng trời (${fxCount.sunbeams} cảnh)`);
+  if (fxCount.plumbing) fxBadges.push(`🔧 Trục ống WC (${fxCount.plumbing} cảnh)`);
+
+  const costLine = (state.costBreakdown && state.costBreakdown.items && state.costBreakdown.items.length)
+    ? `${state.costBreakdown.total ? `<b>${state.costBreakdown.total}</b> — ` : ''}${state.costBreakdown.items.join(' • ')}`
+    : 'Chưa có dữ liệu dự toán';
+
+  dom.aiBuildSummary.innerHTML = `
+    <div class="ai-sum-grid">
+      <div class="ai-sum-pill">📐 <b>${state.landWidth}×${state.landDepth}m</b> • ${state.floors} Tầng</div>
+      <div class="ai-sum-pill">🎬 <b>${state.scenes.length} cảnh</b> (${state.totalDuration.toFixed(1)}s)</div>
+      <div class="ai-sum-pill">🏷️ Mã nhà: <b>[${state.houseCode}]</b></div>
+    </div>
+    <div class="ai-sum-floors">${floorSummaries.join('')}</div>
+    <div class="ai-sum-meta"><b>Hiệu ứng 3D tự động:</b> ${fxBadges.length ? fxBadges.join(' · ') : 'Sẵn sàng bật thủ công hoặc theo từ khóa thoại'}</div>
+    <div class="ai-sum-meta"><b>Dự toán trích xuất:</b> ${costLine}</div>
+  `;
+}
+
+async function generate3DFromVoiceover() {
+  const keyEl = document.getElementById('geminiKeyInput');
+  const modEl = document.getElementById('geminiModelSelect');
+  const voiceEl = dom.voiceoverScriptInput || document.getElementById('voiceoverScriptInput');
+  const btn = dom.btnAiBuildFromVoice || document.getElementById('btnAiBuildFromVoice');
+
+  const apiKey = keyEl ? keyEl.value.trim() : '';
+  const voiceText = voiceEl ? voiceEl.value.trim() : '';
+  const chosenModel = modEl ? modEl.value : GEMINI_DEFAULT_MODEL;
+
+  if (!apiKey) {
+    showToast('Hãy dán Gemini API Key (AIzaSy...) ở Bước 1 trước!');
+    if (keyEl) keyEl.focus();
+    return;
+  }
+  if (!voiceText || voiceText.length < 20) {
+    showToast('Hãy dán lời thoại tiếng Việt (tối thiểu 1–2 câu) vào ô thoại trước!');
+    if (voiceEl) voiceEl.focus();
+    return;
+  }
+
+  try { localStorage.setItem('nha25d_gemini_key', apiKey); } catch (e) {}
+  state.voiceoverText = voiceText;
+  state.geminiModel = chosenModel;
+
+  const setStatus = html => { if (dom.aiVoiceStatus) dom.aiVoiceStatus.innerHTML = html; };
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '⏳ AI đang phân tích thoại & dựng mô hình 3D...';
+  }
+  setStatus(`⏳ Đang gửi lời thoại tới <b>${chosenModel}</b> (JSON mode) để dựng mặt bằng, nhãn phòng, hiệu ứng 3D & dự toán...`);
+
+  try {
+    const userPrompt = `Dưới đây là toàn bộ lời thoại tiếng Việt của video kiến trúc 3D. Hãy phân tích chính xác 100% từng chi tiết và trả về JSON đầy đủ theo đúng quy tắc:\n\n"""\n${voiceText}\n"""`;
+
+    const { parsed, modelUsed } = await callGeminiJsonApi({
+      apiKey,
+      model: chosenModel,
+      systemInstruction: VOICE_TO_3D_SYSTEM_PROMPT,
+      parts: [{ text: userPrompt }],
+      temperature: 0.12,
+      onStatus: setStatus
+    });
+
+    if (modEl && modEl.value !== modelUsed) {
+      // Ensure option exists if ListModels discovered a newer model
+      if (![...modEl.options].some(o => o.value === modelUsed)) {
+        const opt = document.createElement('option');
+        opt.value = modelUsed;
+        opt.textContent = `${modelUsed} (Tự nhận diện)`;
+        modEl.appendChild(opt);
+      }
+      modEl.value = modelUsed;
+      state.geminiModel = modelUsed;
+    }
+
+    applyAiVoice3DResult(parsed, voiceText);
+
+    setStatus(`✅ <b>Dựng cảnh 3D hoàn tất bằng ${modelUsed}!</b> Đã tạo mô hình <b>${state.landWidth}×${state.landDepth}m (${state.floors} tầng)</b> với <b>${state.scenes.length} cảnh</b> khớp 100% thoại, hiệu ứng 3D & mã nhà <b>[${state.houseCode}]</b>.`);
+    showToast(`AI đã dựng xong ${state.scenes.length} cảnh 3D từ lời thoại!`);
+
+    // Smoothly guide user to Step 2 so they immediately see the summary & 3D preview
+    if (typeof switchTab === 'function') switchTab('tab-scenes');
+  } catch (err) {
+    setStatus(`⚠️ <b>Không dựng được từ AI:</b> ${err.message || err}. Kiểm tra lại API Key hoặc thử lại.`);
+    showToast(`Lỗi AI: ${err.message || err}`);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '✨ AI Dựng Cảnh 3D Từ Thoại';
+    }
+  }
+}

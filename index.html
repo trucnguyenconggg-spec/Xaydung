@@ -3,12 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#070b12" />
-  <title>Nhà 2.5D Studio v13.0 — Ảnh Nội Thất AI Chống Che, Chữ Gọn Tự Mờ, BGM &amp; MP4 1080P</title>
+  <meta name="theme-color" content="#0d1522" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23162238'/%3E%3Cpath d='M32 14L12 30h6v20h28V30h6L32 14z' fill='%23e0a96d'/%3E%3Crect x='27' y='34' width='10' height='16' rx='2' fill='%230d1522'/%3E%3C/svg%3E" />
+  <title>Nhà 3D AI Studio v14.0 — Dán Lời Thoại → Tự Dựng Video Nhà 3D Chuẩn Kiến Trúc</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@500;600;700;800;900&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=13.0" />
+  <link rel="stylesheet" href="style.css?v=14.1" />
   <script type="importmap">
   {
     "imports": {
@@ -23,15 +24,17 @@
   <div class="app-shell">
     <header class="topbar">
       <div class="brand">
-        <span class="brand-dot"></span>
+        <div class="brand-mark" aria-hidden="true">
+          <span class="brand-dot"></span>
+        </div>
         <div>
-          <h1>NHÀ 2.5D STUDIO <span>v13.0 • ẢNH NỘI THẤT AI • CHỮ GỌN TỰ MỜ • NHẠC NỀN BGM • MP4 30 FPS</span></h1>
-          <p>Three.js r170 • Ảnh Nội Thất AI Tự Né Phòng &amp; Chữ • Chữ Ý Chính Tự Mờ • Nhạc Nền BGM Auto-Ducking • Xuất MP4 Đuôi +0.7s Không Hụt Giọng</p>
+          <h1>NHÀ 3D AI STUDIO <span class="ver-tag">v14.0 • VOICEOVER-TO-3D • PBR STUDIO</span></h1>
+          <p>Chỉ cần dán lời thoại → AI tự dựng nhà 3D, luồng gió, tia nắng giếng trời, trục WC, bảng dự toán &amp; xuất MP4 9:16 chuẩn TikTok</p>
         </div>
       </div>
       <div class="status-pills">
         <span id="engineStatus" class="pill pill-warn">Đang khởi tạo...</span>
-        <span id="houseSpecPill" class="pill pill-ok">8×8m • 2 Tầng</span>
+        <span id="houseSpecPill" class="pill pill-ok">5×20m • 3 Tầng</span>
         <span id="mp4EnginePill" class="pill pill-warn">MP4 Engine...</span>
         <span id="audioStatusPill" class="pill pill-warn">Chưa nạp giọng</span>
         <button id="btnResetProject" class="btn btn-xs btn-ghost" type="button" title="Xóa bản lưu tạm và khôi phục mặc định">↺ Reset</button>
@@ -39,7 +42,7 @@
     </header>
 
     <main class="workspace">
-      <!-- Sân khấu 9:16 -->
+      <!-- CỘT TRÁI: SÂN KHẤU XEM TRƯỚC 9:16 -->
       <section class="stage-panel">
         <div class="canvas-frame" id="canvasFrame">
           <canvas id="compositeCanvas" width="1080" height="1920"></canvas>
@@ -61,396 +64,452 @@
         </div>
 
         <div class="quick-options">
-          <div class="theme-group" role="group" aria-label="Tông màu kiến trúc">
-            <button class="theme-btn active" data-theme="amber_arch" type="button">Kem Gỗ (Hài hòa)</button>
-            <button class="theme-btn" data-theme="emerald_modern" type="button">Xanh Rêu (Biệt thự)</button>
-            <button class="theme-btn" data-theme="blueprint_cyan" type="button">Xám Đá (Hiện đại)</button>
-            <button class="theme-btn" data-theme="crimson_sale" type="button">Nâu Ấm (Sang trọng)</button>
+          <div class="theme-group" role="group" aria-label="Tông sân khấu kiến trúc">
+            <button class="theme-btn active" data-theme="amber_arch" type="button">Xám Xanh Studio</button>
+            <button class="theme-btn" data-theme="emerald_modern" type="button">Xanh Rêu Biệt Thự</button>
+            <button class="theme-btn" data-theme="blueprint_cyan" type="button">Xanh Thép Hiện Đại</button>
+            <button class="theme-btn" data-theme="crimson_sale" type="button">Gỗ Ấm Cao Cấp</button>
           </div>
-          <div class="wall-height-row">
-            <label class="field-lbl" for="wallHeightSlider" style="margin:0;">Chiều cao tường cắt: <b id="wallHeightLabel">76% (Vừa đẹp)</b></label>
-            <input type="range" id="wallHeightSlider" min="48" max="98" value="76" />
-          </div>
-          <div class="wall-height-row">
-            <label class="field-lbl" for="cameraLeadSlider" style="margin:0;">Camera đi trước thoại: <b id="cameraLeadLabel">0.6s (Chuẩn dẫn hình)</b></label>
-            <input type="range" id="cameraLeadSlider" min="0" max="12" step="1" value="6" />
-          </div>
-          <div class="wall-height-row">
-            <label class="field-lbl" for="parkingModeSelect" style="margin:0;">Xe sân trước:</label>
-            <select id="parkingModeSelect" style="flex:1; padding:5px 8px; font-size:11.5px;">
-              <option value="car_bikes" selected>1 Ô tô + 2 Xe máy</option>
-              <option value="car">Chỉ 1 Ô tô</option>
-              <option value="bikes">3 Xe máy (không ô tô)</option>
-              <option value="empty">Không để xe (sân trống)</option>
-            </select>
-          </div>
+
+          <!-- Bật/tắt nhanh SFX & Hiệu ứng phân tích kiến trúc 3D -->
           <div class="toggle-row">
-            <label class="toggle-chip">
-              <input type="checkbox" id="chkRadarSpotlight" checked />
-              <span>Radar sáng phòng</span>
+            <label class="toggle-chip chip-accent" title="Tự phát tiếng SFX nhẹ 15–20% khớp chuyển động tường, chuyển cảnh và hiện nhãn">
+              <input type="checkbox" id="chkSfxEnabled" checked />
+              <span>🔊 SFX Nhẹ</span>
+            </label>
+            <label class="toggle-chip" title="Tự bật luồng gió, tia nắng giếng trời, trục WC khi câu thoại nhắc tới">
+              <input type="checkbox" id="chkArchFxAuto" checked />
+              <span>🤖 Hiệu ứng 3D tự động</span>
+            </label>
+            <label class="toggle-chip" title="Xem trước mũi tên luồng gió đối lưu màu xanh dương">
+              <input type="checkbox" id="chkArchFxAirflow" />
+              <span>💨 Luồng gió</span>
+            </label>
+            <label class="toggle-chip" title="Xem trước tia nắng chiếu dọc qua giếng trời">
+              <input type="checkbox" id="chkArchFxSunbeams" />
+              <span>☀️ Tia nắng</span>
+            </label>
+            <label class="toggle-chip" title="Xem trước highlight trục ống nước WC xuyên tầng">
+              <input type="checkbox" id="chkArchFxPlumbing" />
+              <span>🔧 Trục WC</span>
+            </label>
+            <label class="toggle-chip" title="Hiển thị khung vùng an toàn 9:16 và vùng caption 25% đáy TikTok">
+              <input type="checkbox" id="chkSafeZone" />
+              <span>📐 Khung TikTok</span>
             </label>
             <label class="toggle-chip">
               <input type="checkbox" id="chkRoomLabels" checked />
-              <span>Chữ phòng theo thoại</span>
+              <span>🏷️ Nhãn phòng</span>
             </label>
-            <label class="toggle-chip" title="Tự động bật ảnh phối cảnh nội thất AI ở góc đối diện, không che phòng và không che chữ">
+            <label class="toggle-chip">
+              <input type="checkbox" id="chkRadarSpotlight" checked />
+              <span>🎯 Radar phòng</span>
+            </label>
+            <label class="toggle-chip">
               <input type="checkbox" id="chkShowRoomPhotos" checked />
-              <span>✨ Ảnh nội thất AI</span>
+              <span>✨ Ảnh nội thất</span>
             </label>
-            <label class="toggle-chip" title="Tiêu đề tự mờ sau 2.3s và các ý chính lần lượt hiện theo nhịp thoại rồi mờ dần">
-              <input type="checkbox" id="chkDeclutterText" checked />
-              <span>🧹 Chữ gọn tự mờ</span>
-            </label>
-            <label class="toggle-chip">
-              <input type="checkbox" id="chkArchHud" />
-              <span>La bàn HUD</span>
-            </label>
-            <label class="toggle-chip">
-              <input type="checkbox" id="chkSafeZone" />
-              <span>Khung an toàn</span>
-            </label>
-            <label class="toggle-chip">
-              <input type="checkbox" id="chkSfxEnabled" checked />
-              <span>SFX Mượt</span>
-            </label>
-            <label class="toggle-chip" title="Chuyển sang ánh sáng hoàng hôn ấm + cửa sổ bật đèn (hoặc tự động chuyển ở cảnh kết)">
+            <label class="toggle-chip" title="Ánh sáng hoàng hôn ấm + cửa sổ bật đèn">
               <input type="checkbox" id="chkSunsetMode" />
-              <span>Hoàng hôn</span>
-            </label>
-            <label class="toggle-chip" title="Bật hậu kỳ AO + Bloom điện ảnh khi xuất MP4 (tự tắt lúc xem trước cho nhẹ máy)">
-              <input type="checkbox" id="chkPostFxExport" checked />
-              <span>AO + Bloom (Xuất)</span>
-            </label>
-            <label class="toggle-chip" title="Hiệu ứng làm mờ trên/dưới kiểu diorama ở cảnh toàn cảnh">
-              <input type="checkbox" id="chkTiltShift" checked />
-              <span>Tilt-Shift</span>
+              <span>🌅 Hoàng hôn</span>
             </label>
           </div>
+
+          <details class="compact-details">
+            <summary>🎛️ Tùy chỉnh hiển thị 3D (Tường cắt, Xe sân trước, Camera, Hậu kỳ)</summary>
+            <div class="compact-details-body">
+              <div class="wall-height-row">
+                <label class="field-lbl" for="wallHeightSlider" style="margin:0;">Chiều cao tường cắt: <b id="wallHeightLabel">76% (Vừa đẹp)</b></label>
+                <input type="range" id="wallHeightSlider" min="48" max="98" value="76" />
+              </div>
+              <div class="wall-height-row">
+                <label class="field-lbl" for="cameraLeadSlider" style="margin:0;">Camera đi trước thoại: <b id="cameraLeadLabel">0.6s (Chuẩn dẫn hình)</b></label>
+                <input type="range" id="cameraLeadSlider" min="0" max="12" step="1" value="6" />
+              </div>
+              <div class="wall-height-row">
+                <label class="field-lbl" for="parkingModeSelect" style="margin:0;">Xe sân đậu:</label>
+                <select id="parkingModeSelect" style="flex:1; padding:5px 8px; font-size:11.5px;">
+                  <option value="car" selected>1 Ô tô 7 chỗ</option>
+                  <option value="car_bikes">1 Ô tô + 2 Xe máy</option>
+                  <option value="bikes">3 Xe máy (không ô tô)</option>
+                  <option value="empty">Sân trống</option>
+                </select>
+              </div>
+              <div class="toggle-row">
+                <label class="toggle-chip" title="Chỉ bật nếu muốn tiêu đề tự mờ ở giữa phân đoạn; tắt mặc định để chữ luôn sáng rõ">
+                  <input type="checkbox" id="chkDeclutterText" />
+                  <span>Tự mờ chữ giữa cảnh</span>
+                </label>
+                <label class="toggle-chip">
+                  <input type="checkbox" id="chkArchHud" />
+                  <span>La bàn HUD</span>
+                </label>
+                <label class="toggle-chip" title="Tùy chọn bật thêm hiệu ứng Bloom khi xuất MP4 (mặc định tắt để xuất đúng 100% ảnh PBR mượt & nhanh)">
+                  <input type="checkbox" id="chkPostFxExport" />
+                  <span>Bloom (Xuất)</span>
+                </label>
+                <label class="toggle-chip">
+                  <input type="checkbox" id="chkTiltShift" />
+                  <span>Tilt-Shift</span>
+                </label>
+              </div>
+            </div>
+          </details>
         </div>
       </section>
 
-      <!-- Bảng điều khiển 3 Tab -->
+      <!-- CỘT PHẢI: BẢNG ĐIỀU KHIỂN STUDIO 3 BƯỚC RÕ RÀNG -->
       <section class="control-panel">
-        <nav class="tab-nav" id="tabNav" role="tablist">
-          <button class="tab-btn active" data-tab="tab-builder" type="button">1. Ảnh, Bản Vẽ &amp; Hook</button>
-          <button class="tab-btn" data-tab="tab-scenes" type="button">2. Kịch Bản &amp; Camera</button>
-          <button class="tab-btn" data-tab="tab-export" type="button">3. AI Khớp Giọng &amp; MP4</button>
+        <nav class="step-nav" id="tabNav" role="tablist" aria-label="Quy trình 3 bước">
+          <button class="tab-btn active" data-tab="tab-voice" type="button">
+            <span class="step-num">1</span>
+            <span class="step-copy"><b>Dán thoại</b><small>Nạp lời thoại &amp; API Key</small></span>
+          </button>
+          <button class="tab-btn" data-tab="tab-scenes" type="button">
+            <span class="step-num">2</span>
+            <span class="step-copy"><b>AI dựng 3D</b><small>Mặt bằng, cảnh &amp; hiệu ứng</small></span>
+          </button>
+          <button class="tab-btn" data-tab="tab-export" type="button">
+            <span class="step-num">3</span>
+            <span class="step-copy"><b>Xem &amp; Xuất MP4</b><small>Giọng đọc, SFX &amp; 1080p</small></span>
+          </button>
         </nav>
 
-        <!-- TAB 1: HERO PHOTO + 6 DYNAMIC HOOKS + 3-FLOOR AI BLUEPRINTS -->
-        <div id="tab-builder" class="tab-pane active">
-          <!-- Card A: 2 Independent Photo Slots (Intro/Land + Closing Angle) -->
-          <div class="card hero-card">
+        <!-- ================================================================
+             BƯỚC 1: CHỈ CẦN DÁN LỜI THOẠI + GEMINI API KEY -> AI DỰNG 3D
+             ================================================================ -->
+        <div id="tab-voice" class="tab-pane active">
+          <div class="card hero-card studio-voice-card">
             <div class="card-head">
-              <h2>1. Ảnh Mở Đầu (Hook) &amp; Ảnh Chốt Cuối (2 Góc Nhìn Khác Nhau)</h2>
+              <h2>Bước 1: Dán Lời Thoại Tiếng Việt → Tự Dựng Video Nhà 3D</h2>
+              <span id="aiReaderBadge" class="mini-badge">Gemini JSON Ready</span>
             </div>
-            <div class="photo-slot-grid">
-              <div class="photo-slot">
-                <div class="photo-slot-title">🎬 Video Ngắn Mở Đầu (3–4s .MP4 — tùy chọn)</div>
-                <div class="photo-slot-actions">
-                  <label class="btn btn-xs btn-primary" style="cursor:pointer;">
-                    🎥 Nạp Video Hook
-                    <input type="file" id="introHookVideoInput" accept="video/mp4,video/webm,video/*" style="display:none;" />
-                  </label>
-                  <button id="btnClearIntroVideo" class="btn btn-xs btn-danger-ghost hidden" type="button">✕ Gỡ</button>
+
+            <div class="api-bar">
+              <div class="api-key-col">
+                <label class="field-lbl" for="geminiKeyInput">Gemini API Key (lưu an toàn trong localStorage trình duyệt, không lưu lên server)</label>
+                <div class="key-input-wrap">
+                  <input type="password" id="geminiKeyInput" placeholder="Dán Gemini API Key (AIzaSy...) vào đây..." autocomplete="off" />
+                  <button id="btnToggleApiKey" class="btn btn-xs btn-ghost" type="button" title="Hiện / Ẩn API Key">👁️</button>
                 </div>
-                <div id="introVideoStatus" class="photo-slot-sub">Chưa nạp video → web tự dùng <b>Ảnh tĩnh 1</b> bên cạnh làm Hook.</div>
               </div>
-              <div class="photo-slot">
-                <div class="photo-slot-title">🌅 Ảnh 1: Mở Đầu (Ảnh tĩnh — dùng khi không có video)</div>
-                <div class="photo-slot-actions">
-                  <label class="btn btn-xs btn-primary" style="cursor:pointer;">
-                    🖼️ Nạp Ảnh Mở Đầu
-                    <input type="file" id="introHousePhotoInput" accept="image/*" style="display:none;" />
-                  </label>
-                  <button id="btnClearIntroPhoto" class="btn btn-xs btn-danger-ghost hidden" type="button">✕ Gỡ</button>
-                </div>
-                <div id="introPhotoStatus" class="photo-slot-sub">Dùng cho Hook mở đầu (ảnh nhà góc 1 hoặc ảnh mảnh đất trống). Nếu không nạp Ảnh 2, cảnh cuối sẽ tự dùng lại ảnh này.</div>
-              </div>
-              <div class="photo-slot">
-                <div class="photo-slot-title">🏠 Ảnh 2: Chốt Cuối (Góc nhìn khác — tùy chọn)</div>
-                <div class="photo-slot-actions">
-                  <label class="btn btn-xs btn-accent" style="cursor:pointer;">
-                    🖼️ Nạp Ảnh Chốt Cuối
-                    <input type="file" id="finalHousePhotoInput" accept="image/*" style="display:none;" />
-                  </label>
-                  <button id="btnClearFinalPhoto" class="btn btn-xs btn-danger-ghost hidden" type="button">✕ Gỡ</button>
-                </div>
-                <div id="finalPhotoStatus" class="photo-slot-sub">Dùng cho cảnh Hoàn Thiện cuối video. Để trống → tự động lấy Ảnh 1.</div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Card A2 (v13.0): Photorealistic Interior AI Photos per Room (Auto Non-Overlapping) -->
-          <div class="card">
-            <div class="card-head">
-              <h2>1B. Ảnh Nội Thất AI Siêu Thực Từng Phòng (Tự Né Phòng &amp; Né Chữ)</h2>
-              <span id="roomPhotoCountBadge" class="mini-badge">0 ảnh đã nạp</span>
-            </div>
-            <p class="hint">
-              Nạp ảnh phối cảnh nội thất đẹp cho từng phòng. Khi camera lia tới phòng nào, thẻ ảnh sẽ <b>tự bung ở góc an toàn đối diện</b> (có dây nối tới chấm Radar), tuyệt đối <b>không che phòng đang nói và không đè chữ</b>!
-            </p>
-            <div id="roomPhotoGrid" class="room-photo-grid"></div>
-          </div>
-
-          <!-- Card B: 4 High-Retention Finished-House Hooks + 4 Fresh Ending Styles -->
-          <div class="card">
-            <div class="card-head">
-              <h2>2. 4 Kiểu Hook (Nền Nhà Hoàn Thiện) &amp; 4 Kiểu Kết Video</h2>
-              <span id="activeHookBadge" class="mini-badge">Hook: Nhá Nhà 3D</span>
-            </div>
-            <div class="field-lbl" style="margin-bottom:5px;">🎬 Chọn Hook mở đầu (100% mở bằng nền nhà hoàn thiện hút mắt):</div>
-            <div id="hookStyleGrid" class="hook-style-grid" style="margin-bottom:10px;">
-              <button class="hook-style-btn active" data-hook="hero_photo_hook" type="button">
-                <b>1. Nhá Nhà Đẹp 3D → Mở Mái</b>
-                <span>Nhà thật nghiêng 3D + quét sáng vàng → xoay khối nhấc mái vào Tầng 1</span>
-              </button>
-              <button class="hook-style-btn" data-hook="budget_hook" type="button">
-                <b>2. Hook Tài Chính (Ngân sách)</b>
-                <span>Nền nhà đẹp + thẻ tổng chi phí + 10 đồng xu rơi gọn 2 bên</span>
-              </button>
-              <button class="hook-style-btn" data-hook="size_challenge_hook" type="button">
-                <b>3. Hook Thách Thức Diện Tích</b>
-                <span>Nền nhà đẹp + phóng lớn kích thước đất (8×15M / 5×20M) nổi bật</span>
-              </button>
-              <button class="hook-style-btn" data-hook="compare_split_hook" type="button">
-                <b>4. Hook So Sánh Sai / Đúng</b>
-                <span>Đặt 2 thẻ kính ❌ Cũ vs ✅ Mới ngay trên nền ảnh nhà hoàn thiện</span>
-              </button>
-            </div>
-
-            <div class="field-lbl" style="margin-bottom:5px; display:flex; justify-content:space-between;">
-              <span>🏁 Chọn Kiểu Kết Cao Trào (trước cảnh chốt Zalo — đổi gió cho kênh):</span>
-              <span id="activeEndingBadge" style="color:#fde047;">Kết: Bóc Tách 180°</span>
-            </div>
-            <div id="endingStyleGrid" class="hook-style-grid">
-              <button class="ending-style-btn active" data-ending="exploded_floors" type="button">
-                <b>1. Bóc Tách Tầng Xoay 180°</b>
-                <span>Tách nổi tất cả các tầng + gắn nhãn T1/T2/T3 xoay 180° kinh điển</span>
-              </button>
-              <button class="ending-style-btn" data-ending="ending_assemble" type="button">
-                <b>2. Ráp Tầng Đóng Mái Thần Tốc</b>
-                <span>Các tầng rơi khớp xuống từng nấc + đóng mái gọn → tôn khối nhà 3D</span>
-              </button>
-              <button class="ending-style-btn" data-ending="ending_elevator" type="button">
-                <b>3. Flycam Bay Dọc Tầng 1 → Mái</b>
-                <span>Camera lướt thẳng đứng từ Trệt lên Lầu 1 → Lầu 2 → Mái cực điện ảnh</span>
-              </button>
-              <button class="ending-style-btn" data-ending="ending_cost_hero" type="button">
-                <b>4. Tóm Tắt Dự Toán + Đóng Dấu</b>
-                <span>Xoay khối tổng thể kèm 3 thanh biểu đồ Phần thô / Hoàn thiện / Nội thất</span>
-              </button>
-            </div>
-          </div>
-
-          <!-- Card C: 3-Floor AI Blueprint Reader -->
-          <div class="card">
-            <div class="card-head">
-              <h2>3. Gemini API Key &amp; AI Đọc Bản Vẽ 3 Tầng</h2>
-              <span id="aiReaderBadge" class="mini-badge">gemini-3.5-flash-lite</span>
-            </div>
-            <div class="ai-key-row">
-              <div style="flex:1.4;">
-                <label class="field-lbl" for="geminiKeyInput">Gemini API Key (dùng chung cho đọc bản vẽ &amp; nghe giọng MP3)</label>
-                <input type="password" id="geminiKeyInput" placeholder="Dán AIzaSy... vào đây (tự lưu trên máy bạn)" autocomplete="off" />
-              </div>
-              <div style="flex:0.9;">
-                <label class="field-lbl" for="geminiModelSelect">Model AI</label>
+              <div class="api-model-col">
+                <label class="field-lbl" for="geminiModelSelect">Model Gemini ổn định</label>
                 <select id="geminiModelSelect">
-                  <option value="gemini-3.5-flash-lite" selected>gemini-3.5-flash-lite (Tiết kiệm lượt)</option>
-                  <option value="gemini-3.5-flash">gemini-3.5-flash</option>
-                  <option value="gemini-2.5-flash">gemini-2.5-flash (Key cũ)</option>
+                  <option value="gemini-3.6-flash" selected>gemini-3.6-flash (Ổn định • Chuẩn JSON 3D)</option>
+                  <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Ổn định • Siêu nhanh)</option>
+                  <option value="gemini-3.8-flash">gemini-3.8-flash (Mới nhất)</option>
+                  <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (Key cũ dự phòng)</option>
                 </select>
               </div>
             </div>
-            <div class="floor-bp-grid">
-              <div class="bp-slot">
-                <div class="bp-slot-title">📐 Tầng 1 (Trệt)</div>
-                <div class="bp-slot-actions">
-                  <label class="btn btn-xs btn-accent" style="cursor:pointer;">
-                    Chọn ảnh
-                    <input type="file" id="bpFile1" accept="image/*" style="display:none;" />
-                  </label>
-                  <button class="btn btn-xs btn-primary bp-read-btn" data-floor="1" type="button">🤖 Đọc T1</button>
-                  <button class="btn btn-xs btn-ghost bp-flip-btn" data-floor="1" type="button" title="Đảo ngược hướng trước/sau 180° cho Tầng 1">🔄 Đảo</button>
-                </div>
-                <div id="bpStatus1" class="bp-slot-sub">Chưa nạp bản vẽ T1</div>
-              </div>
-              <div class="bp-slot">
-                <div class="bp-slot-title">📐 Tầng 2 (Lầu 1)</div>
-                <div class="bp-slot-actions">
-                  <label class="btn btn-xs btn-accent" style="cursor:pointer;">
-                    Chọn ảnh
-                    <input type="file" id="bpFile2" accept="image/*" style="display:none;" />
-                  </label>
-                  <button class="btn btn-xs btn-primary bp-read-btn" data-floor="2" type="button">🤖 Đọc T2</button>
-                  <button class="btn btn-xs btn-ghost bp-flip-btn" data-floor="2" type="button" title="Đảo ngược hướng trước/sau 180° cho Tầng 2">🔄 Đảo</button>
-                </div>
-                <div id="bpStatus2" class="bp-slot-sub">Chưa nạp bản vẽ T2</div>
-              </div>
-              <div class="bp-slot">
-                <div class="bp-slot-title">📐 Tầng 3 (Lầu 2)</div>
-                <div class="bp-slot-actions">
-                  <label class="btn btn-xs btn-accent" style="cursor:pointer;">
-                    Chọn ảnh
-                    <input type="file" id="bpFile3" accept="image/*" style="display:none;" />
-                  </label>
-                  <button class="btn btn-xs btn-primary bp-read-btn" data-floor="3" type="button">🤖 Đọc T3</button>
-                  <button class="btn btn-xs btn-ghost bp-flip-btn" data-floor="3" type="button" title="Đảo ngược hướng trước/sau 180° cho Tầng 3">🔄 Đảo</button>
-                </div>
-                <div id="bpStatus3" class="bp-slot-sub">Chưa nạp bản vẽ T3</div>
+
+            <div class="voice-box-head">
+              <label class="field-lbl" for="voiceoverScriptInput" style="margin:0;">Nội dung lời thoại thuyết minh tiếng Việt:</label>
+              <div class="head-actions">
+                <button id="btnLoadSampleVoice" class="btn btn-xs btn-accent" type="button">📝 Dán thoại mẫu 5×20m</button>
+                <button id="btnClearVoice" class="btn btn-xs btn-ghost" type="button">✕ Xóa</button>
               </div>
             </div>
-            <div id="aiBlueprintStatus" class="status-box" style="margin-top:8px;">
-              Thứ tự chuẩn: (1) Nạp Ảnh Nhà Đẹp + Đọc bản vẽ T1/T2 → (2) Dán JSON ở Tab 2 → (3) Sang Tab 3 nạp MP3 &amp; bấm <b>🤖 AI Nghe Giọng Khớp Cảnh</b>!
+
+            <textarea id="voiceoverScriptInput" class="voice-textarea" rows="10" placeholder="Dán toàn bộ lời thoại review nhà vào đây...&#10;&#10;Ví dụ: Đất 5x20m xây 3 tầng, sân trước đậu xe 7 chỗ, phòng khách, giếng trời lấy sáng, bếp ăn và sân sau đối lưu gió. Tầng 2 gồm Phòng ngủ 1, Phòng ngủ 2, trục WC thẳng hàng. Tầng 3 phòng thờ, Phòng ngủ 3 và sân phơi. Dự toán 2,1 tỷ (Phần thô 1,1 tỷ, Hoàn thiện 650 triệu, Nội thất 350 triệu). Comment N520 bên dưới..."></textarea>
+
+            <button id="btnAiBuildFromVoice" class="btn btn-hero-ai" type="button">
+              ✨ AI Dựng Cảnh 3D Từ Thoại
+            </button>
+
+            <div id="aiVoiceStatus" class="status-box">
+              Chỉ 1 thao tác: dán lời thoại → bấm <b>✨ AI Dựng Cảnh 3D Từ Thoại</b>. AI sẽ tự trích xuất kích thước đất, bố trí đúng vật thể/nhãn từng phòng (đậu ô tô, sân sau, Phòng ngủ 1/2/3...), bật mũi tên gió / tia nắng / trục ống WC, dựng bảng dự toán &amp; mã nhà CTA!
+            </div>
+
+            <div class="ai-capabilities-strip">
+              <span>🚗 Khớp vật thể &amp; nhãn 100%</span>
+              <span>💨 Tự bật gió / nắng / trục WC</span>
+              <span>📊 Tự trích bảng dự toán</span>
+              <span>🏷️ Tự gắn [MÃ NHÀ] CTA</span>
             </div>
           </div>
 
-          <!-- Card D: Land Dimensions, Floors, Roof, Presets & CTA -->
-          <div class="card">
+          <div class="card next-step-tip">
+            <div class="next-step-row">
+              <div>
+                <b>Đã có file giọng đọc (MP3 / WAV / ElevenLabs)?</b>
+                <p class="hint" style="margin:2px 0 0;">Sau khi AI dựng xong cảnh 3D, sang <b>Bước 3</b> để nạp audio, bật SFX nền 18% và xuất MP4 1080×1920 chuẩn TikTok.</p>
+              </div>
+              <button id="btnJumpToExportFrom1" class="btn btn-xs btn-accent" type="button">Sang Bước 3 →</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ================================================================
+             BƯỚC 2: KẾT QUẢ AI DỰNG 3D, TINH CHỈNH CẢNH & NÂNG CAO (JSON)
+             ================================================================ -->
+        <div id="tab-scenes" class="tab-pane">
+          <div class="card hero-card">
             <div class="card-head">
-              <h2>4. Thông Số Nhà &amp; CTA Chốt Khách</h2>
+              <h2>Bước 2: Kết Quả AI Dựng 3D &amp; Phân Bổ Mặt Bằng</h2>
               <div class="head-actions">
-                <button id="btnAutoGenerateScenes" class="btn btn-xs btn-primary" type="button">✨ Tự Tạo Kịch Bản</button>
+                <span id="sceneCountBadge" class="mini-badge">0 cảnh</span>
                 <span id="durationWarnBadge" class="mini-badge">0.0s</span>
               </div>
+            </div>
+            <div id="aiBuildSummary" class="ai-build-summary">
+              Đang dùng mẫu kiến trúc mặc định 5×20m 3 tầng. Dán lời thoại ở Bước 1 để AI tự dựng theo đúng kịch bản của bạn.
+            </div>
+            <div class="row-actions">
+              <button id="btnPreviewFromSummary" class="btn btn-xs btn-primary" type="button">▶ Xem trước toàn bộ</button>
+              <button id="btnCopyVoiceover" class="btn btn-xs btn-accent" type="button">🗣️ Copy Thoại (TTS / ElevenLabs)</button>
+              <button id="btnGoToExport" class="btn btn-xs btn-ok-ghost" type="button" style="margin-left:auto;">Sang Bước 3: Xuất MP4 →</button>
+            </div>
+          </div>
+
+          <!-- Thông số công trình & CTA không có ZALO -->
+          <div class="card">
+            <div class="card-head">
+              <h2>Thông Số Nhà, Mã Nhà &amp; Khung CTA Cuối (Vùng An Toàn 25%+)</h2>
+              <button id="btnAutoGenerateScenes" class="btn btn-xs btn-ghost" type="button">↺ Tạo lại cảnh theo thông số</button>
             </div>
             <div class="builder-grid">
               <div>
                 <label class="field-lbl" for="landWidthInput">Ngang (m)</label>
-                <input type="number" id="landWidthInput" min="3.5" max="25" step="0.5" value="8" />
+                <input type="number" id="landWidthInput" min="3.5" max="25" step="0.5" value="5" />
               </div>
               <div>
                 <label class="field-lbl" for="landDepthInput">Dài (m)</label>
-                <input type="number" id="landDepthInput" min="6" max="35" step="0.5" value="15" />
+                <input type="number" id="landDepthInput" min="6" max="35" step="0.5" value="20" />
               </div>
               <div>
                 <label class="field-lbl" for="floorCountSelect">Số tầng</label>
                 <select id="floorCountSelect">
-                  <option value="1">1 Tầng (Trệt / Cấp 4)</option>
-                  <option value="2" selected>2 Tầng (1 Trệt 1 Lầu)</option>
-                  <option value="3">3 Tầng (1 Trệt 2 Lầu)</option>
+                  <option value="1">1 Tầng (Trệt)</option>
+                  <option value="2">2 Tầng (1 Trệt 1 Lầu)</option>
+                  <option value="3" selected>3 Tầng (1 Trệt 2 Lầu)</option>
                 </select>
               </div>
               <div>
                 <label class="field-lbl" for="roofStyleSelect">Kiểu mái</label>
                 <select id="roofStyleSelect">
-                  <option value="shed_wood" selected>Mái Lệch Ốp Gỗ (Hiện đại)</option>
-                  <option value="flat">Mái Bằng Hiện Đại</option>
+                  <option value="flat" selected>Mái Bằng Hiện Đại</option>
+                  <option value="shed_wood">Mái Lệch Ốp Gỗ</option>
                   <option value="japanese">Mái Ngói Nhật</option>
                   <option value="thai">Mái Ngói Thái</option>
-                  <option value="terrace">Sân Thượng Mở + Lam Che</option>
+                  <option value="terrace">Sân Thượng + Lam Che</option>
                 </select>
               </div>
-            </div>
-            <div style="margin-top:8px;">
-              <label class="field-lbl" for="archStyleSelect">Kiểu chia mặt bằng mặc định (khi chưa nạp bản vẽ)</label>
-              <select id="archStyleSelect">
-                <option value="modern_8x15_2f" selected>Nhà 8×15m 2 Tầng Mái Lệch — Bãi đỗ xe + Hồ cá Koi + 2 PN Bé tách biệt</option>
-                <option value="square_8x8_2f">Nhà vuông 8×8m Mái Nhật — Sảnh tam cấp + Thang trái + 4PN 3WC</option>
-                <option value="townhouse_atrium">Nhà phố 5×20m Giếng trời — Gara ô tô + Cầu thang áp tường + 3 Tầng</option>
-                <option value="villa_l_shape">Biệt thự chữ L 10×10m — Sân vườn hồ cá + Sảnh cột trụ</option>
-              </select>
             </div>
             <p class="hint" id="landSummaryHint" style="margin-top:8px;"></p>
 
-
-
-            <div class="series-grid">
+            <div class="series-grid" style="margin-top:8px;">
               <div>
-                <label class="field-lbl" for="seriesTagInput">Nhãn dự án (trên cùng)</label>
-                <input type="text" id="seriesTagInput" value="NHÀ HIỆN ĐẠI • 2 TẦNG" maxlength="42" />
+                <label class="field-lbl" for="houseCodeInput">Mã nhà CTA ([MÃ NHÀ])</label>
+                <input type="text" id="houseCodeInput" value="N520" maxlength="16" placeholder="VD: N520" />
               </div>
               <div>
-                <label class="field-lbl" for="ctaLabelInput">Tiêu đề nút CTA cuối</label>
-                <input type="text" id="ctaLabelInput" value="NHẬN BỘ BẢN VẼ CHI TIẾT • ZALO:" maxlength="38" />
+                <label class="field-lbl" for="seriesTagInput">Nhãn dự án (đầu khung)</label>
+                <input type="text" id="seriesTagInput" value="NHÀ PHỐ 5×20M • 3 TẦNG HIỆN ĐẠI" maxlength="46" />
               </div>
-            </div>
-            <div style="margin-top:8px;">
-              <label class="field-lbl" for="nextTopicInput">Nội dung CTA chính (SĐT / Quà tặng)</label>
-              <input type="text" id="nextTopicInput" value="09xx.xxx.xxx — Tư vấn bố trí miễn phí" maxlength="68" />
-            </div>
-          </div>
-
-          <!-- Card E: Channel Watermark Logo (TAT Build & Design pre-embedded with transparent bg!) -->
-          <div class="card">
-            <div class="card-head">
-              <h2>5. Logo Mờ Nhận Diện Kênh (TAT Build &amp; Design)</h2>
-              <label class="toggle-chip">
-                <input type="checkbox" id="chkLogoEnabled" checked />
-                <span>Hiện logo mờ</span>
-              </label>
-            </div>
-            <div class="row-actions" style="margin-top:0;">
-              <label class="btn btn-xs btn-accent" style="cursor:pointer;">
-                🖼️ Đổi logo khác
-                <input type="file" id="logoFileInput" accept="image/*" style="display:none;" />
-              </label>
-              <button id="btnResetTatLogo" class="btn btn-xs btn-ghost" type="button">↺ Về logo TAT</button>
-              <label class="toggle-chip">
-                <input type="checkbox" id="chkLogoKeyBlack" checked />
-                <span>Tự khử nền đen</span>
-              </label>
             </div>
             <div class="series-grid" style="margin-top:8px;">
               <div>
-                <label class="field-lbl" for="logoPosSelect">Vị trí logo</label>
-                <select id="logoPosSelect">
-                  <option value="top_right" selected>Góc trên phải (Chuẩn)</option>
-                  <option value="top_left">Góc trên trái</option>
-                  <option value="bottom_right">Góc dưới phải</option>
-                  <option value="center_ghost">Chìm giữa khung</option>
-                </select>
+                <label class="field-lbl" for="ctaLabelInput">Dòng tiêu đề CTA cuối</label>
+                <input type="text" id="ctaLabelInput" value="NHẬN MIỄN PHÍ BẢN VẼ &amp; LIST THIẾT BỊ" maxlength="46" />
               </div>
               <div>
-                <label class="field-lbl" for="logoOpacitySlider">Độ mờ: <b id="logoOpacityLabel">38%</b> • Cỡ: <b id="logoSizeLabel">155px</b></label>
-                <div style="display:flex; gap:6px;">
-                  <input type="range" id="logoOpacitySlider" min="12" max="85" value="38" title="Độ mờ logo" />
-                  <input type="range" id="logoSizeSlider" min="90" max="280" value="155" title="Kích thước logo" />
-                </div>
+                <label class="field-lbl" for="archStyleSelect">Mẫu mặt bằng nhanh</label>
+                <select id="archStyleSelect">
+                  <option value="townhouse_atrium" selected>Nhà phố 5×20m 3 Tầng — Sân đậu xe 7 chỗ + Giếng trời + Sân sau</option>
+                  <option value="modern_8x15_2f">Nhà hiện đại 8×15m 2 Tầng — Sân đậu xe + 3 PN</option>
+                  <option value="square_8x8_2f">Nhà vuông 8×8m Mái Nhật — 4 PN + Sảnh tam cấp</option>
+                  <option value="villa_l_shape">Biệt thự chữ L 10×10m — Hồ cá Koi + Sân vườn</option>
+                </select>
               </div>
             </div>
-          </div>
-        </div>
-
-        <!-- TAB 2: SCENES, WALKTHROUGH CAMERA, PROMPT & JSON -->
-        <div id="tab-scenes" class="tab-pane">
-          <div class="card">
-            <div class="card-head">
-              <h2>1. Prompt AI Chuẩn v10.0 + Dán JSON (Tự Đồng Bộ Số Tầng)</h2>
-              <div class="head-actions">
-                <button id="btnCopyPrompt" class="btn btn-xs btn-primary" type="button">📋 Copy Prompt AI v6</button>
-                <button id="btnCopyVoiceover" class="btn btn-xs btn-accent" type="button">🗣️ Copy Thoại (ElevenLabs)</button>
-                <span id="sceneCountBadge" class="mini-badge">0 cảnh</span>
-              </div>
-            </div>
-            <p class="hint">
-              Mới ở v10.0: Thêm chế độ camera <b>Luồn từ cổng vào phòng (`walkthrough`)</b> — khi thoại dẫn bước từ sân/sảnh vào phòng khách hay bếp, camera sẽ tự luồn mượt theo đúng lối đi!
-            </p>
-            <textarea id="scriptInput" rows="7" placeholder="Dán mảng JSON kịch bản vào đây rồi bấm Nạp Kịch Bản..."></textarea>
-            <div class="row-actions">
-              <button id="btnParseScript" class="btn btn-primary" type="button" style="flex:1;">⚡ Nạp Kịch Bản JSON Vào Sân Khấu</button>
-              <button id="btnAddScene" class="btn btn-ghost" type="button">+ Thêm cảnh</button>
+            <div style="margin-top:8px;">
+              <label class="field-lbl" for="nextTopicInput">Nội dung CTA chính (màn hình cuối)</label>
+              <input type="text" id="nextTopicInput" value="Comment [N520] bên dưới — Nhận miễn phí Bản vẽ kích thước &amp; List thiết bị hoàn thiện" maxlength="120" />
             </div>
           </div>
 
+          <!-- Danh sách cảnh 3D -->
           <div class="card card-compact">
             <div class="card-head">
-              <h2>2. Danh Sách Cảnh (Chọn Phòng, Tầng &amp; Đường Bay Camera)</h2>
+              <h2>Danh Sách Cảnh 3D (Phòng, Camera &amp; Hiệu Ứng Kiến Trúc)</h2>
+              <button id="btnAddScene" class="btn btn-xs btn-ghost" type="button">+ Thêm cảnh</button>
             </div>
             <div id="sceneList" class="scene-list"></div>
           </div>
+
+          <!-- MỤC THU GỌN: NÂNG CAO (JSON THÔ) — ẨN KHỎI LUỒNG CHÍNH -->
+          <details class="card advanced-drawer" id="advancedJsonDrawer">
+            <summary>⚙️ Nâng cao (JSON kịch bản &amp; Prompt thủ công)</summary>
+            <div class="drawer-body">
+              <div class="row-actions" style="margin-top:0; margin-bottom:8px;">
+                <button id="btnCopyPrompt" class="btn btn-xs btn-ghost" type="button">📋 Copy Prompt mẫu</button>
+                <button id="btnParseScript" class="btn btn-xs btn-primary" type="button">⚡ Nạp JSON thủ công vào sân khấu</button>
+              </div>
+              <textarea id="scriptInput" rows="8" placeholder="JSON kịch bản hiện tại (chỉ mở khi cần chỉnh tay)..."></textarea>
+            </div>
+          </details>
+
+          <!-- MỤC THU GỌN: TÀI NGUYÊN STUDIO MỞ RỘNG (ẢNH, BẢN VẼ, HOOK/ENDING, LOGO) -->
+          <details class="card advanced-drawer" id="studioAssetsDrawer">
+            <summary>🎨 Tài nguyên Studio mở rộng (Ảnh mở đầu/chốt cuối, Ảnh nội thất, Bản vẽ 2D, Kiểu Hook &amp; Logo)</summary>
+            <div class="drawer-body">
+              <!-- Hook & Ending -->
+              <div class="sub-block">
+                <div class="card-head" style="margin-bottom:6px;">
+                  <h3>Kiểu Hook Mở Đầu &amp; Kiểu Kết</h3>
+                  <div class="head-actions">
+                    <span id="activeHookBadge" class="mini-badge">Hook: Số Liệu Lớn</span>
+                    <span id="activeEndingBadge" class="mini-badge">Kết: Bảng Dự Toán</span>
+                  </div>
+                </div>
+                <div id="hookStyleGrid" class="hook-style-grid" style="margin-bottom:8px;">
+                  <button class="hook-style-btn" data-hook="hero_photo_hook" type="button"><b>1. Nhá Nhà 3D → Mở Mái</b><span>Xoay khối nhấc mái vào Tầng 1</span></button>
+                  <button class="hook-style-btn" data-hook="budget_hook" type="button"><b>2. Hook Tài Chính</b><span>Tổng chi phí + đồng xu rơi</span></button>
+                  <button class="hook-style-btn active" data-hook="size_challenge_hook" type="button"><b>3. Hook Diện Tích Lớn</b><span>Phóng lớn 5×20M nổi bật</span></button>
+                  <button class="hook-style-btn" data-hook="compare_split_hook" type="button"><b>4. Hook So Sánh</b><span>So sánh ❌ Cũ vs ✅ Mới</span></button>
+                </div>
+                <div id="endingStyleGrid" class="hook-style-grid">
+                  <button class="ending-style-btn" data-ending="exploded_floors" type="button"><b>1. Bóc Tách 180°</b><span>Tách nổi các tầng xoay 180°</span></button>
+                  <button class="ending-style-btn" data-ending="ending_assemble" type="button"><b>2. Ráp Tầng Đóng Mái</b><span>Ráp tầng thần tốc &amp; đóng mái</span></button>
+                  <button class="ending-style-btn" data-ending="ending_elevator" type="button"><b>3. Flycam Bay Dọc</b><span>Lướt thẳng T1 → Tầng trên</span></button>
+                  <button class="ending-style-btn active" data-ending="ending_cost_hero" type="button"><b>4. Bảng Dự Toán Chi Phí</b><span>Phần thô / Hoàn thiện / Nội thất</span></button>
+                </div>
+              </div>
+
+              <!-- Ảnh Mở Đầu & Chốt Cuối -->
+              <div class="sub-block">
+                <h3>Video Hook / Ảnh Mở Đầu &amp; Ảnh Chốt Cuối (tùy chọn)</h3>
+                <div class="photo-slot-grid">
+                  <div class="photo-slot">
+                    <div class="photo-slot-title">🎬 Video Hook (3–4s .MP4)</div>
+                    <div class="photo-slot-actions">
+                      <label class="btn btn-xs btn-primary" style="cursor:pointer;">
+                        🎥 Nạp Video
+                        <input type="file" id="introHookVideoInput" accept="video/mp4,video/webm,video/*" style="display:none;" />
+                      </label>
+                      <button id="btnClearIntroVideo" class="btn btn-xs btn-danger-ghost hidden" type="button">✕</button>
+                    </div>
+                    <div id="introVideoStatus" class="photo-slot-sub">Tùy chọn chạy ở 3s đầu.</div>
+                  </div>
+                  <div class="photo-slot">
+                    <div class="photo-slot-title">🌅 Ảnh Mở Đầu</div>
+                    <div class="photo-slot-actions">
+                      <label class="btn btn-xs btn-primary" style="cursor:pointer;">
+                        🖼️ Nạp Ảnh 1
+                        <input type="file" id="introHousePhotoInput" accept="image/*" style="display:none;" />
+                      </label>
+                      <button id="btnClearIntroPhoto" class="btn btn-xs btn-danger-ghost hidden" type="button">✕</button>
+                    </div>
+                    <div id="introPhotoStatus" class="photo-slot-sub">Tùy chọn cho cảnh mở đầu.</div>
+                  </div>
+                  <div class="photo-slot">
+                    <div class="photo-slot-title">🏠 Ảnh Chốt Cuối</div>
+                    <div class="photo-slot-actions">
+                      <label class="btn btn-xs btn-accent" style="cursor:pointer;">
+                        🖼️ Nạp Ảnh 2
+                        <input type="file" id="finalHousePhotoInput" accept="image/*" style="display:none;" />
+                      </label>
+                      <button id="btnClearFinalPhoto" class="btn btn-xs btn-danger-ghost hidden" type="button">✕</button>
+                    </div>
+                    <div id="finalPhotoStatus" class="photo-slot-sub">Tùy chọn nền cảnh CTA cuối.</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- AI Đọc Bản Vẽ 2D 3 Tầng -->
+              <div class="sub-block">
+                <h3>AI Đọc Bản Vẽ 2D (3 Tầng — tùy chọn khi có ảnh mặt bằng)</h3>
+                <div class="floor-bp-grid">
+                  <div class="bp-slot">
+                    <div class="bp-slot-title">📐 Tầng 1</div>
+                    <div class="bp-slot-actions">
+                      <label class="btn btn-xs btn-accent" style="cursor:pointer;">Chọn ảnh<input type="file" id="bpFile1" accept="image/*" style="display:none;" /></label>
+                      <button class="btn btn-xs btn-primary bp-read-btn" data-floor="1" type="button">🤖 Đọc T1</button>
+                      <button class="btn btn-xs btn-ghost bp-flip-btn" data-floor="1" type="button">🔄</button>
+                    </div>
+                    <div id="bpStatus1" class="bp-slot-sub">Chưa nạp T1</div>
+                  </div>
+                  <div class="bp-slot">
+                    <div class="bp-slot-title">📐 Tầng 2</div>
+                    <div class="bp-slot-actions">
+                      <label class="btn btn-xs btn-accent" style="cursor:pointer;">Chọn ảnh<input type="file" id="bpFile2" accept="image/*" style="display:none;" /></label>
+                      <button class="btn btn-xs btn-primary bp-read-btn" data-floor="2" type="button">🤖 Đọc T2</button>
+                      <button class="btn btn-xs btn-ghost bp-flip-btn" data-floor="2" type="button">🔄</button>
+                    </div>
+                    <div id="bpStatus2" class="bp-slot-sub">Chưa nạp T2</div>
+                  </div>
+                  <div class="bp-slot">
+                    <div class="bp-slot-title">📐 Tầng 3</div>
+                    <div class="bp-slot-actions">
+                      <label class="btn btn-xs btn-accent" style="cursor:pointer;">Chọn ảnh<input type="file" id="bpFile3" accept="image/*" style="display:none;" /></label>
+                      <button class="btn btn-xs btn-primary bp-read-btn" data-floor="3" type="button">🤖 Đọc T3</button>
+                      <button class="btn btn-xs btn-ghost bp-flip-btn" data-floor="3" type="button">🔄</button>
+                    </div>
+                    <div id="bpStatus3" class="bp-slot-sub">Chưa nạp T3</div>
+                  </div>
+                </div>
+                <div id="aiBlueprintStatus" class="status-box">Tùy chọn nâng cao: nạp ảnh mặt bằng CAD/2D để AI dựng tọa độ từng tầng.</div>
+              </div>
+
+              <!-- Ảnh Nội Thất AI từng phòng -->
+              <div class="sub-block">
+                <div class="card-head" style="margin-bottom:6px;">
+                  <h3>Ảnh Nội Thất Từng Phòng (tùy chọn)</h3>
+                  <span id="roomPhotoCountBadge" class="mini-badge">0 ảnh</span>
+                </div>
+                <div id="roomPhotoGrid" class="room-photo-grid"></div>
+              </div>
+
+              <!-- Logo Kênh -->
+              <div class="sub-block">
+                <div class="card-head" style="margin-bottom:6px;">
+                  <h3>Logo Nhận Diện Kênh</h3>
+                  <label class="toggle-chip"><input type="checkbox" id="chkLogoEnabled" checked /><span>Hiện logo mờ</span></label>
+                </div>
+                <div class="row-actions" style="margin-top:0;">
+                  <label class="btn btn-xs btn-accent" style="cursor:pointer;">
+                    🖼️ Đổi logo
+                    <input type="file" id="logoFileInput" accept="image/*" style="display:none;" />
+                  </label>
+                  <button id="btnResetTatLogo" class="btn btn-xs btn-ghost" type="button">↺ Logo mặc định</button>
+                  <label class="toggle-chip"><input type="checkbox" id="chkLogoKeyBlack" checked /><span>Khử nền đen</span></label>
+                </div>
+                <div class="series-grid" style="margin-top:8px;">
+                  <div>
+                    <label class="field-lbl" for="logoPosSelect">Vị trí logo</label>
+                    <select id="logoPosSelect">
+                      <option value="top_right" selected>Góc trên phải</option>
+                      <option value="top_left">Góc trên trái</option>
+                      <option value="bottom_right">Góc dưới phải (trong vùng an toàn)</option>
+                      <option value="center_ghost">Chìm giữa khung</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="field-lbl" for="logoOpacitySlider">Độ mờ: <b id="logoOpacityLabel">36%</b> • Cỡ: <b id="logoSizeLabel">148px</b></label>
+                    <div style="display:flex; gap:6px;">
+                      <input type="range" id="logoOpacitySlider" min="12" max="85" value="36" />
+                      <input type="range" id="logoSizeSlider" min="90" max="280" value="148" />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </details>
         </div>
 
-        <!-- TAB 3: AI AUDIO DIRECTOR (HEARS MP3!) + SFX + MP4 1080P -->
+        <!-- ================================================================
+             BƯỚC 3: GIỌNG ĐỌC (TTS/AUDIO), SFX NỀN 15–20% & XUẤT MP4 1080P
+             ================================================================ -->
         <div id="tab-export" class="tab-pane">
           <div class="card hero-card">
             <div class="card-head">
-              <h2>1. Giọng Đọc &amp; AI Nghe MP3 Tự Khớp Từng Giây</h2>
+              <h2>Bước 3A: Nạp Giọng Đọc (TTS / ElevenLabs / Thu Mic) &amp; Đồng Bộ</h2>
               <div class="head-actions">
                 <button id="btnRecordMic" class="btn btn-xs btn-primary" type="button">🎙️ Thu giọng</button>
                 <label class="btn btn-xs btn-accent" style="cursor:pointer;">
-                  🎵 Nạp Audio (ElevenLabs)
+                  🎵 Nạp Audio (.MP3 / .WAV)
                   <input type="file" id="audioFileInput" accept="audio/*,.mp3,.wav,.m4a,.ogg,.aac" style="display:none;" />
                 </label>
                 <button id="btnClearAudio" class="btn btn-xs btn-danger-ghost" type="button">✕ Gỡ</button>
@@ -466,27 +525,58 @@
                   <option value="1.15">1.15x</option>
                 </select>
               </label>
-              <label class="channel-box" for="audioTrimEndInput" title="Cắt bỏ tạp âm hoặc đoạn thừa ở cuối file MP3 (để 0 = tự cắt im lặng)">
-                <span>Cắt cuối (giây):</span>
-                <input type="number" id="audioTrimEndInput" min="0" max="180" step="0.5" value="0" style="width:70px;" />
+              <label class="channel-box" for="audioTrimEndInput" title="0 = tự cắt khoảng im lặng cuối file">
+                <span>Cắt cuối (s):</span>
+                <input type="number" id="audioTrimEndInput" min="0" max="180" step="0.5" value="0" style="width:72px;" />
               </label>
               <button id="btnApplyAudioTrim" class="btn btn-xs btn-ghost" type="button">✂️ Áp dụng cắt</button>
             </div>
             <div class="row-actions">
-              <button id="btnAiSyncAudio" class="btn btn-xs btn-primary" type="button">🤖 AI Nghe Giọng Khớp Cảnh (1 API)</button>
-              <button id="btnResyncSilence" class="btn btn-xs btn-ghost" type="button">🎯 Chia theo số từ</button>
+              <button id="btnAiSyncAudio" class="btn btn-xs btn-primary" type="button">🤖 AI Nghe Giọng Khớp Cảnh</button>
+              <button id="btnResyncSilence" class="btn btn-xs btn-ghost" type="button">🎯 Chia nhanh theo số từ</button>
             </div>
             <div id="audioStatusBox" class="status-box">
-              Khi nạp file <b>.mp3</b>, web tự động <b>cắt sạch khoảng im lặng thừa cuối file</b>. Bấm <b>🤖 AI Nghe Giọng</b> để Gemini nghe đúng từng câu thoại và khớp chính xác giây chuyển cảnh + đường bay camera!
+              Nạp file <b>.mp3 / .wav</b> (ElevenLabs / TTS) hoặc bấm <b>🎙️ Thu giọng</b>. Hệ thống tự cắt khoảng im lặng thừa cuối file và đồng bộ thời lượng khớp từng cảnh!
             </div>
           </div>
 
           <div class="card">
             <div class="card-head">
-              <h2>1B. Nhạc Nền (BGM) — Tự Động Hạ Tiếng Dưới Giọng Đọc</h2>
+              <h2>Bước 3B: SFX Tự Động (15–20% Nền) &amp; Nhạc Nền (BGM)</h2>
+              <div class="head-actions">
+                <label class="toggle-chip chip-accent">
+                  <input type="checkbox" id="chkSfxEnabled2" checked />
+                  <span>Bật SFX tự động</span>
+                </label>
+                <button id="btnTestSfx2" class="btn btn-xs btn-ghost" type="button">🔊 Nghe thử</button>
+              </div>
+            </div>
+            <div class="sfx-control-row">
+              <label class="field-lbl" for="sfxVolumeRange" style="margin:0;">Âm lượng SFX nền (khuyên dùng 15–20%): <b id="sfxVolLabel">18% (Nhẹ nền)</b></label>
+              <input type="range" id="sfxVolumeRange" min="0" max="50" value="18" />
+            </div>
+            <div class="sfx-preview-row">
+              <button class="btn btn-xs btn-ghost sfx-demo-btn" data-sfx="whoosh_deep" type="button">💨 Whoosh chuyển cảnh</button>
+              <button class="btn btn-xs btn-ghost sfx-demo-btn" data-sfx="build_thud" type="button">🧱 Hạ tầng / tường</button>
+              <button class="btn btn-xs btn-ghost sfx-demo-btn" data-sfx="room_pop" type="button">✨ Nhãn phòng Pop</button>
+              <button class="btn btn-xs btn-ghost sfx-demo-btn" data-sfx="floor_lift" type="button">🚀 Nâng tầng</button>
+              <button class="btn btn-xs btn-ghost sfx-demo-btn" data-sfx="cta_chime" type="button">🔔 Chuông CTA</button>
+              <label class="btn btn-xs btn-accent" style="cursor:pointer;">
+                🎵 SFX Hook riêng
+                <input type="file" id="customHookSfxInput" accept="audio/*,.mp3,.wav,.m4a,.ogg" style="display:none;" />
+              </label>
+              <button id="btnClearHookSfx" class="btn btn-xs btn-danger-ghost hidden" type="button">✕</button>
+            </div>
+            <div id="customSfxStatus" class="status-box" style="margin-top:8px;">
+              SFX tạo bằng Web Audio API phát tự động khớp nhịp dựng tường, chuyển cảnh &amp; hiện nhãn ở mức nền <b>18%</b> (không lấn giọng thoại).
+            </div>
+
+            <div class="bgm-divider"></div>
+            <div class="card-head" style="margin-bottom:6px;">
+              <h3>Nhạc Nền BGM (tùy chọn — tự hạ tiếng dưới giọng đọc)</h3>
               <div class="head-actions">
                 <label class="btn btn-xs btn-accent" style="cursor:pointer;">
-                  🎶 Nạp Nhạc Nền (.mp3)
+                  🎶 Nạp BGM (.mp3)
                   <input type="file" id="bgmFileInput" accept="audio/*,.mp3,.wav,.m4a,.ogg" style="display:none;" />
                 </label>
                 <button id="btnClearBgm" class="btn btn-xs btn-danger-ghost" type="button">✕ Gỡ</button>
@@ -497,55 +587,26 @@
               <input type="range" id="bgmVolumeRange" min="0" max="45" value="16" />
             </div>
             <div id="bgmStatusBox" class="status-box" style="margin-top:0;">
-              Chưa nạp nhạc nền. Nạp 1 bản nhạc nhẹ (.mp3) sẽ giúp video bớt khô, tự lặp vòng và tự nhỏ dần ở cuối video khi xuất MP4!
+              Chưa nạp nhạc nền. Có thể thêm 1 bản nhạc nhẹ không lời (.mp3) để tự lặp vòng và nhỏ dần cuối video.
             </div>
           </div>
 
           <div class="card">
             <div class="card-head">
-              <h2>2. Bộ SFX Êm Mượt (Có Vang Phòng + Nạp MP3 Thật)</h2>
-              <div class="head-actions">
-                <label class="btn btn-xs btn-accent" style="cursor:pointer;">
-                  🎵 Nạp SFX Hook (.mp3)
-                  <input type="file" id="customHookSfxInput" accept="audio/*,.mp3,.wav,.m4a,.ogg" style="display:none;" />
-                </label>
-                <button id="btnClearHookSfx" class="btn btn-xs btn-danger-ghost hidden" type="button">✕</button>
-                <button id="btnTestSfx2" class="btn btn-xs btn-ghost" type="button">🔊 Nghe thử</button>
-              </div>
-            </div>
-            <div class="sfx-control-row">
-              <label class="field-lbl" for="sfxVolumeRange" style="margin:0;">Âm lượng SFX: <b id="sfxVolLabel">95%</b></label>
-              <input type="range" id="sfxVolumeRange" min="0" max="150" value="95" />
-            </div>
-            <div class="sfx-preview-row">
-              <button class="btn btn-xs btn-ghost sfx-demo-btn" data-sfx="whoosh_deep" type="button">💨 Gió lướt mượt</button>
-              <button class="btn btn-xs btn-ghost sfx-demo-btn" data-sfx="coin_rain" type="button">💰 Tiền rơi êm</button>
-              <button class="btn btn-xs btn-ghost sfx-demo-btn" data-sfx="build_thud" type="button">🧱 Đặt khối ấm</button>
-              <button class="btn btn-xs btn-ghost sfx-demo-btn" data-sfx="floor_lift" type="button">🚀 Nâng tầng êm</button>
-              <button class="btn btn-xs btn-ghost sfx-demo-btn" data-sfx="room_pop" type="button">✨ Gõ gỗ nhẹ</button>
-              <button class="btn btn-xs btn-ghost sfx-demo-btn" data-sfx="cta_chime" type="button">🔔 Chuông ấm</button>
-            </div>
-            <div id="customSfxStatus" class="status-box" style="margin-top:8px;">
-              Dùng lọc ồn hồng + vang phòng nhẹ mượt tai. Muốn thật 100% bạn có thể nạp file <b>.mp3 SFX</b> ở nút trên!
-            </div>
-          </div>
-
-          <div class="card">
-            <div class="card-head">
-              <h2>3. Xuất MP4 1080×1920 Chuẩn (mp4-muxer + WebCodecs)</h2>
+              <h2>Bước 3C: Xuất Video MP4 1080×1920 Chuẩn TikTok / Reels</h2>
             </div>
             <div id="readinessBox" class="readiness-box">Đang kiểm tra trạng thái...</div>
 
             <div class="row-actions" style="margin-top:10px; margin-bottom:10px;">
               <label class="channel-box" for="exportFps">
-                <span>FPS xuất:</span>
+                <span>FPS:</span>
                 <select id="exportFps" class="select-input">
                   <option value="24">24 FPS (Nhẹ máy)</option>
-                  <option value="30" selected>30 FPS (Siêu mượt — Khuyên dùng)</option>
+                  <option value="30" selected>30 FPS (Siêu mượt)</option>
                 </select>
               </label>
               <label class="channel-box" for="exportBitrate">
-                <span>Chất lượng:</span>
+                <span>Bitrate:</span>
                 <select id="exportBitrate" class="select-input">
                   <option value="7000000" selected>1080p Sắc nét (7 Mbps)</option>
                   <option value="10000000">1080p Siêu nét (10 Mbps)</option>
@@ -553,20 +614,20 @@
               </label>
               <label class="toggle-chip">
                 <input type="checkbox" id="chkCleanNoWatermark" checked />
-                <span>Xuất sạch (không watermark)</span>
+                <span>Xuất sạch (không chữ kênh)</span>
               </label>
             </div>
             <div id="optionalWatermarkRow" class="channel-box hidden" style="margin-bottom:10px;">
-              <label for="channelName">Tên kênh / SĐT:</label>
-              <input type="text" id="channelName" value="" placeholder="@KienTrucNhaDep" />
+              <label for="channelName">Tên kênh:</label>
+              <input type="text" id="channelName" value="" placeholder="@KienTrucStudio" />
             </div>
 
-            <button id="btnExportVideo" class="btn btn-export" type="button">🎬 Kết Xuất MP4 1080×1920 (.MP4 — Không WebM)</button>
+            <button id="btnExportVideo" class="btn btn-export" type="button">🎬 Kết Xuất Video MP4 1080×1920 (H.264 + AAC Giọng &amp; SFX)</button>
             <div id="exportProgressWrap" class="progress-wrap hidden">
               <div class="progress-bar"><div id="exportProgressFill" class="progress-fill"></div></div>
               <span id="exportProgressText">Đang render từng khung hình... 0%</span>
             </div>
-            <div id="exportStatus" class="status-box">Xuất 100% file <b>.MP4</b> (H.264 + AAC Fast-Start) bằng <b>mp4-muxer</b> + <b>WebCodecs</b>, giữ sáng màn hình trong lúc xuất.</div>
+            <div id="exportStatus" class="status-box">Xuất chuẩn <b>.MP4</b> (H.264 + AAC 48kHz Stereo trộn đủ Giọng thoại + SFX nền + BGM) bằng <b>mp4-muxer</b> + <b>WebCodecs</b>.</div>
           </div>
         </div>
       </section>
@@ -580,6 +641,7 @@
     window.THREE_ADDONS = {};
     try {
       const [
+        { RoomEnvironment },
         { RoundedBoxGeometry },
         { EffectComposer },
         { RenderPass },
@@ -588,6 +650,7 @@
         { OutputPass },
         { GLTFLoader }
       ] = await Promise.all([
+        import('three/addons/environments/RoomEnvironment.js'),
         import('three/addons/geometries/RoundedBoxGeometry.js'),
         import('three/addons/postprocessing/EffectComposer.js'),
         import('three/addons/postprocessing/RenderPass.js'),
@@ -596,17 +659,20 @@
         import('three/addons/postprocessing/OutputPass.js'),
         import('three/addons/loaders/GLTFLoader.js')
       ]);
-      window.THREE_ADDONS = { RoundedBoxGeometry, EffectComposer, RenderPass, UnrealBloomPass, SAOPass, OutputPass, GLTFLoader };
+      window.THREE_ADDONS = { RoomEnvironment, RoundedBoxGeometry, EffectComposer, RenderPass, UnrealBloomPass, SAOPass, OutputPass, GLTFLoader };
     } catch (err) {
       console.warn('Một số addon Three.js chưa nạp được, chuyển sang chế độ nhẹ:', err);
     }
     const modules = [
-      'config.js?v=13.3',
-      'engine3d.js?v=13.3',
-      'compositor.js?v=13.3',
-      'audio-sfx.js?v=13.3',
-      'ai-exporter.js?v=13.3',
-      'main.js?v=13.3'
+      'config.js?v=14.1',
+      'textures-procedural.js?v=14.1',
+      'arch-effects3d.js?v=14.1',
+      'engine3d.js?v=14.1',
+      'compositor.js?v=14.1',
+      'audio-sfx.js?v=14.1',
+      'ai-voice-director.js?v=14.1',
+      'ai-exporter.js?v=14.1',
+      'main.js?v=14.1'
     ];
     for (const src of modules) {
       await new Promise((resolve, reject) => {

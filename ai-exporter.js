@@ -1,6 +1,6 @@
-/* NHÀ 2.5D STUDIO v13.0 — GEMINI VISION READER & MP4 1080P EXPORTER */
+/* NHÀ 3D AI STUDIO v14.0 — GEMINI VISION BLUEPRINT READER & MP4 1080P EXPORTER */
 /* ==========================================================================
-   3-FLOOR GEMINI VISION AI BLUEPRINT READER (gemini-3.5-flash-lite + 404 AUTO)
+   3-FLOOR GEMINI VISION AI BLUEPRINT READER (RESILIENT 404-SAFE MODEL FALLBACK)
    ========================================================================== */
 function fileToBase64(file) {
   return new Promise((resolve, reject) => {
@@ -22,7 +22,7 @@ async function analyzeBlueprintForFloor(targetFloor) {
 
   const apiKey = keyEl ? keyEl.value.trim() : '';
   if (!apiKey) {
-    showToast('Hãy dán Gemini API Key (AIzaSy...) trước khi bấm đọc bản vẽ!');
+    showToast('Hãy dán Gemini API Key (AIzaSy...) ở Bước 1 trước khi bấm đọc bản vẽ!');
     if (keyEl) keyEl.focus();
     return;
   }
@@ -33,7 +33,7 @@ async function analyzeBlueprintForFloor(targetFloor) {
   }
 
   try { localStorage.setItem('nha25d_gemini_key', apiKey); } catch (e) {}
-  const chosenModel = modEl ? modEl.value : 'gemini-3.5-flash-lite';
+  const chosenModel = modEl ? modEl.value : GEMINI_DEFAULT_MODEL;
 
   const btns = document.querySelectorAll('.bp-read-btn');
   btns.forEach(b => { b.disabled = true; });
@@ -51,66 +51,45 @@ async function analyzeBlueprintForFloor(targetFloor) {
   ]
 }
 STRICT RULES:
-- Read every Vietnamese text label printed on the drawing CAREFULLY. NEVER confuse "Phòng ngủ" (bedroom) with "Bếp" (kitchen)!
+- Read every Vietnamese text label printed on the drawing CAREFULLY. NEVER confuse "Phòng ngủ" with "Bếp" or "Sân sau" with "Ban công"!
 - "key" MUST be one of:
   * "parking" (Gara / Sân đậu ô tô / Bãi đỗ xe, near front z >= 0.65)
-  * "koi_pond" (Hồ cá Koi / Tiểu cảnh nước, near front z >= 0.65)
+  * "koi_pond" (Hồ cá Koi / Tiểu cảnh nước — ONLY if explicitly drawn/labeled!)
   * "garden" (Sân trước / Sân vườn trước ONLY, near front z >= 0.60)
-  * "backyard" (Sân sau / Giếng trời sau ONLY, near back z <= 0.30 — NEVER label backyard as "garden"!)
+  * "backyard" (Sân sau / Giếng trời sau ONLY, near back z <= 0.30 — NEVER label backyard as "Ban công"!)
   * "lobby" (Sảnh đón / Sảnh tam cấp)
   * "living" (Phòng khách)
   * "kitchen" (Bếp / Bếp ăn / Phòng ăn)
   * "stairs" (Cầu thang / Sảnh thang)
-  * "master" (Phòng ngủ lớn / Phòng ngủ Master)
-  * "bedroom1" (Phòng ngủ 1 / Phòng ngủ bé 1 / Phòng ngủ ông bà)
-  * "bedroom2" (Phòng ngủ 2 / Phòng ngủ bé 2 — ALWAYS separate 2 kids bedrooms into bedroom1 & bedroom2!)
+  * "atrium" (Giếng trời / Thông tầng)
+  * "master" (Phòng ngủ Master / Phòng ngủ lớn)
+  * "bedroom1", "bedroom2", "bedroom3" (Phòng ngủ 1, Phòng ngủ 2, Phòng ngủ 3 — preserve exact numbering!)
   * "wc1", "wc2" (Nhà tắm / WC / Nhà vệ sinh)
   * "lounge" (Sinh hoạt chung)
   * "common" (Phòng thờ — ONLY on upper/top floor!)
-  * "laundry" (Giặt phơi / Sân phơi)
+  * "laundry" (Sân phơi / Giặt phơi)
   * "terrace" (Ban công / Sân thượng trước)
 - (x, z, w, d) are STRICTLY NON-OVERLAPPING normalized 0.0..1.0 boxes where (x=0, z=0) is BACK-LEFT and (x=1, z=1) is FRONT-RIGHT (street facade).`;
 
-    const payloadBody = JSON.stringify({
-      contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: b64 } }] }],
-      generationConfig: { temperature: 0.2, responseMimeType: 'application/json' }
+    const { parsed, modelUsed } = await callGeminiJsonApi({
+      apiKey,
+      model: chosenModel,
+      parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: b64 } }],
+      temperature: 0.15,
+      onStatus: msg => { if (dom.aiBlueprintStatus) dom.aiBlueprintStatus.innerHTML = msg; }
     });
 
-    const candidates = [chosenModel, 'gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-2.5-flash']
-      .filter((v, idx, arr) => v && arr.indexOf(v) === idx);
-
-    let data = null;
-    let lastErr = '';
-    for (let i = 0; i < candidates.length; i++) {
-      const m = candidates[i];
-      if (i > 0 && dom.aiBlueprintStatus) dom.aiBlueprintStatus.innerHTML = `⏳ Tự chuyển sang <b>${m}</b>...`;
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-      const resp = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payloadBody });
-      if (resp.ok) {
-        data = await resp.json();
-        if (modEl && modEl.value !== m) modEl.value = m;
-        break;
-      }
-      const errTxt = await resp.text();
-      lastErr = `HTTP ${resp.status}: ${errTxt.slice(0, 200)}`;
-      const sug = errTxt.match(/models\/(gemini-[a-zA-Z0-9._-]+)/);
-      if (resp.status === 404 && sug && sug[1] && !candidates.includes(sug[1])) candidates.splice(i + 1, 0, sug[1]);
-      if (resp.status !== 404) break;
-    }
-
-    if (!data) throw new Error(lastErr || 'Không gọi được model Gemini phù hợp.');
-
-    const rawText = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts && data.candidates[0].content.parts[0] && data.candidates[0].content.parts[0].text) || '';
-    const parsed = JSON.parse(rawText.replace(/```json|```/g, '').trim());
+    if (modEl && modEl.value !== modelUsed) modEl.value = modelUsed;
     if (!parsed || !Array.isArray(parsed.rooms) || !parsed.rooms.length) throw new Error('AI không trả về danh sách phòng.');
 
-    let usedBed1 = false;
+    let usedBed = 0;
     let usedWc1 = false;
     const inferKey = (rawKey, rawLbl, czNorm) => {
       const lbl = String(rawLbl || '').toLowerCase();
       if (/hồ cá|cá koi|hồ koi/.test(lbl)) return 'koi_pond';
       if (/đỗ xe|đậu xe|ô tô|gara|sân xe/.test(lbl)) return 'parking';
       if (/sân sau|giếng trời sau/.test(lbl)) return 'backyard';
+      if (/giếng trời|thông tầng/.test(lbl)) return 'atrium';
       if (/giặt|sân phơi|phơi đồ/.test(lbl)) return 'laundry';
       if (/ban công|sân thượng|bbq/.test(lbl)) return 'terrace';
       if (/phòng thờ|bàn thờ/.test(lbl)) return 'common';
@@ -120,9 +99,12 @@ STRICT RULES:
         return 'wc2';
       }
       if (/master|ngủ lớn|ngủ chính/.test(lbl)) return 'master';
+      if (/phòng ngủ\s*(?:số\s*)?3\b/.test(lbl)) return 'bedroom3';
+      if (/phòng ngủ\s*(?:số\s*)?2\b/.test(lbl)) return 'bedroom2';
+      if (/phòng ngủ\s*(?:số\s*)?1\b/.test(lbl)) return 'bedroom1';
       if (/phòng ngủ|\bpn\b|ngủ bé|ngủ con|ngủ ông bà|ngủ trệt|ngủ khách/.test(lbl)) {
-        if (!usedBed1) { usedBed1 = true; return 'bedroom1'; }
-        return 'bedroom2';
+        usedBed++;
+        return usedBed === 1 ? 'bedroom1' : (usedBed === 2 ? 'bedroom2' : 'bedroom3');
       }
       if (/bếp|phòng ăn|bàn ăn|nhà ăn/.test(lbl)) return 'kitchen';
       if (/phòng khách|p\.\s*khách/.test(lbl)) return 'living';
@@ -132,10 +114,6 @@ STRICT RULES:
 
       let k = ROOM_CATALOG[rawKey] ? rawKey : 'living';
       if (targetFloor === 1 && k === 'garden' && czNorm < 0.32) k = 'backyard';
-      if (k === 'bedroom1') {
-        if (!usedBed1) usedBed1 = true;
-        else k = 'bedroom2';
-      }
       return k;
     };
 
@@ -148,11 +126,11 @@ STRICT RULES:
       const k = inferKey(r.key, r.label, czNorm);
       return {
         key: k,
-        label: String(r.label || (ROOM_CATALOG[k] && ROOM_CATALOG[k].label) || 'Phòng').slice(0, 24),
+        label: simplifyRoomName(r.label || (ROOM_CATALOG[k] && ROOM_CATALOG[k].label) || 'Phòng', k, targetFloor),
         x: rx, z: rz, w: rw, d: rd
       };
     });
-    // 1. Auto-normalize room bounding boxes to fill 0..1 (removes white margins from blueprint photos so m² is 100% accurate!)
+
     if (validRooms.length >= 2) {
       let minX = 1, maxX = 0, minZ = 1, maxZ = 0;
       validRooms.forEach(r => {
@@ -170,8 +148,6 @@ STRICT RULES:
       }
     }
 
-    // 2. Auto-orientation guard for Floor 1 & Floor 2/3:
-    // Floor 1: if front yard (parking / koi_pond / garden) is in back half (z < 0.45), auto-flip 180 deg!
     if (targetFloor === 1) {
       const frontYard = validRooms.find(r => r.key === 'parking' || r.key === 'koi_pond' || r.key === 'garden');
       if (frontYard && (frontYard.z + frontYard.d * 0.5) < 0.45) {
@@ -181,7 +157,6 @@ STRICT RULES:
         });
       }
     }
-    // Floor 2/3: if Ban công (terrace) was read in the back half (z < 0.45), auto-flip 180 deg!
     if (targetFloor >= 2) {
       const terr = validRooms.find(r => r.key === 'terrace');
       if (terr && (terr.z + terr.d * 0.5) < 0.45) {
@@ -191,7 +166,6 @@ STRICT RULES:
         });
       }
     }
-    // Preserve user's entered landWidth/landDepth so m² calculations NEVER get overwritten to 8x8m!
 
     if (targetFloor > state.floors) {
       state.floors = targetFloor;
@@ -204,13 +178,14 @@ STRICT RULES:
 
     rebuildParametricHouse();
     updateBuilderSummary();
+    if (typeof renderAiBuildSummary === 'function') renderAiBuildSummary();
     renderSceneEditorList();
     renderFrameAtTime(state.currentTime);
 
     const names = validRooms.map(r => r.label).join(', ');
     if (statusSlot) statusSlot.innerHTML = `<span style="color:#6ee7b7;">✅ Đã dựng ${validRooms.length} phòng</span>`;
     if (dom.aiReaderBadge) dom.aiReaderBadge.textContent = `AI đã đọc T${targetFloor} ✓`;
-    if (dom.aiBlueprintStatus) dom.aiBlueprintStatus.innerHTML = `✅ AI đã dựng xong <b>Tầng ${targetFloor}</b> (${names}) và gắn nhãn chống chồng chữ!`;
+    if (dom.aiBlueprintStatus) dom.aiBlueprintStatus.innerHTML = `✅ AI (${modelUsed}) đã dựng xong <b>Tầng ${targetFloor}</b> (${names})!`;
     showToast(`AI đã dựng Tầng ${targetFloor} (${validRooms.length} phòng)!`);
   } catch (err) {
     if (statusSlot) statusSlot.textContent = '⚠️ Lỗi đọc';
@@ -221,9 +196,9 @@ STRICT RULES:
   }
 }
 
-
 /* ==========================================================================
    OPEN-SOURCE MP4 1080×1920 EXPORTER (mp4-muxer + WebCodecs H.264 / AAC)
+   Mixes Voiceover + Subtle Auto SFX (15–20%) + Optional Auto-Ducked BGM!
    ========================================================================== */
 function getExportFps() {
   const el = document.getElementById('exportFps');
@@ -254,6 +229,14 @@ async function pickSupportedH264Config(fps, bitrate) {
       if (sup && sup.supported) return cfg;
     } catch (e) {}
   }
+  // Fallback without hardwareAcceleration hint (important for software-only environments!)
+  for (const codec of codecs) {
+    const cfg = { codec, width: W, height: H, bitrate, framerate: fps };
+    try {
+      const sup = await VideoEncoder.isConfigSupported(cfg);
+      if (sup && sup.supported) return cfg;
+    } catch (e) {}
+  }
   return null;
 }
 
@@ -264,47 +247,62 @@ async function renderMixedAudioOffline(totalDuration) {
   if (!OAC) return null;
 
   const oac = new OAC(2, length, sampleRate);
-  // v12.0 Broadcast Audio Normalization (~ -16 dB punchy voiceover + soft limiter)
   const master = oac.createGain();
-  master.gain.value = 1.05;
+  master.gain.value = 1.02;
   const comp = oac.createDynamicsCompressor();
-  comp.threshold.value = -16;
-  comp.knee.value = 18;
-  comp.ratio.value = 3.5;
-  comp.attack.value = 0.006;
-  comp.release.value = 0.16;
+  comp.threshold.value = -14;
+  comp.knee.value = 16;
+  comp.ratio.value = 3.0;
+  comp.attack.value = 0.005;
+  comp.release.value = 0.15;
   const makeup = oac.createGain();
-  makeup.gain.value = 1.15;
+  makeup.gain.value = 1.08;
   master.connect(comp);
   comp.connect(makeup);
   makeup.connect(oac.destination);
   const sfxBus = buildSfxBus(oac, master);
 
+  let sfxEventsScheduled = 0;
+
+  // 1. Primary Voiceover Track (full clarity)
   if (state.audioBuffer) {
+    const voiceGain = oac.createGain();
+    voiceGain.gain.value = 1.0;
     const src = oac.createBufferSource();
     src.buffer = state.audioBuffer;
     const spd = getSelectedSpeed();
     src.playbackRate.value = spd;
-    src.connect(master);
+    src.connect(voiceGain);
+    voiceGain.connect(master);
     const maxPlay = Math.min(totalDuration * spd, getEffectiveAudioSec());
     src.start(0, 0, Math.max(0.1, maxPlay));
   }
 
-  if (state.sfxEnabled && state.sfxVolume > 0.01) {
+  // 2. Auto Architectural SFX Track (calibrated 15–20% background level so speech stays crystal clear!)
+  if (state.sfxEnabled && state.sfxVolume > 0.005) {
     let acc = 0;
+    const baseSfx = clamp(state.sfxVolume, 0.01, 0.65);
     state.scenes.forEach((sc, idx) => {
       const dur = Math.max(1.5, Number(sc.duration) || 5.0);
-      if (idx > 0) scheduleSfxOnContext(oac, master, Math.max(0, acc - 0.05), 'whoosh_deep', state.sfxVolume * 0.90, sfxBus);
+      // Scene transition whoosh
+      if (idx > 0) {
+        scheduleSfxOnContext(oac, master, Math.max(0, acc - 0.04), 'whoosh_deep', baseSfx * 0.90, sfxBus);
+        sfxEventsScheduled++;
+      }
+      // Primary scene motion SFX (wall/floor build thud, floor lift, cta chime, etc.)
       const mainSfx = resolveSceneSfx(sc);
-      scheduleSfxOnContext(oac, master, acc + 0.08, mainSfx, state.sfxVolume, sfxBus);
+      scheduleSfxOnContext(oac, master, acc + 0.08, mainSfx, baseSfx, sfxBus);
+      sfxEventsScheduled++;
+
       if (sc.stamp && mainSfx !== 'stamp_slam') {
-        scheduleSfxOnContext(oac, master, acc + dur * 0.22, 'stamp_slam', state.sfxVolume * 0.48, sfxBus);
+        scheduleSfxOnContext(oac, master, acc + dur * 0.18, 'stamp_slam', baseSfx * 0.65, sfxBus);
+        sfxEventsScheduled++;
       }
 
-      // v13.3 Rich Mid-Scene SFX: per-room Radar pop + short whoosh on every tourStop!
+      // Per-room label pop & gentle camera glide whoosh inside Floor Tour scenes
       if (typeof isFloorTourLayout === 'function' && isFloorTourLayout(sc.layout)) {
         const isCont = idx > 0 && typeof isSameFloorContinuous === 'function' && isSameFloorContinuous(state.scenes[idx - 1], sc);
-        const introFrac = isCont ? 0.0 : 0.18;
+        const introFrac = isCont ? 0.0 : 0.16;
         const nFloors = Math.max(1, (house3D.floorGroups && house3D.floorGroups.length) || 1);
         const tFloor = clamp(parseInt(sc.floor, 10) || 1, 1, nFloors);
         const stops = (typeof extractSpokenRoomStops === 'function') ? extractSpokenRoomStops(sc, tFloor) : [];
@@ -313,34 +311,26 @@ async function renderMixedAudioOffline(totalDuration) {
           stops.forEach((rm, sIdx) => {
             const stTime = acc + dur * introFrac + sIdx * segDur;
             if (sIdx > 0 || !isCont) {
-              scheduleSfxOnContext(oac, master, Math.max(acc + 0.12, stTime - 0.04), 'whoosh_deep', state.sfxVolume * 0.36, sfxBus);
+              scheduleSfxOnContext(oac, master, Math.max(acc + 0.12, stTime - 0.03), 'whoosh_deep', baseSfx * 0.55, sfxBus);
+              sfxEventsScheduled++;
             }
-            scheduleSfxOnContext(oac, master, stTime + segDur * 0.10, 'room_pop', state.sfxVolume * 0.58, sfxBus);
+            scheduleSfxOnContext(oac, master, stTime + 0.05, 'room_pop', baseSfx * 0.85, sfxBus);
+            sfxEventsScheduled++;
           });
-        }
-      }
-
-      // v13.3 Subtle beat tick SFX when bottom keypoint pills (`specs`) switch in Declutter Mode
-      if (state.declutterText && Array.isArray(sc.specs) && sc.specs.length > 1) {
-        const beatItems = sc.specs.filter(Boolean).slice(0, 3);
-        const startT = acc + dur * 0.06;
-        const spanT = dur * 0.88;
-        for (let b = 1; b < beatItems.length; b++) {
-          const bt = startT + (b / beatItems.length) * spanT;
-          scheduleSfxOnContext(oac, master, bt, 'room_pop', state.sfxVolume * 0.24, sfxBus);
         }
       }
 
       acc += dur;
     });
   }
-  // v13.0 Looping Background Music (BGM) with Auto-Ducking & Smooth Fade-In / Fade-Out
+
+  // 3. Looping Background Music (BGM) with Auto-Ducking & Smooth Fade-In / Fade-Out
   if (state.bgmBuffer && state.bgmVolume > 0.005) {
     const bgmSrc = oac.createBufferSource();
     bgmSrc.buffer = state.bgmBuffer;
     bgmSrc.loop = true;
     const bgmGain = oac.createGain();
-    const baseBgm = state.audioBuffer ? (state.bgmVolume * 0.82) : (state.bgmVolume * 1.25);
+    const baseBgm = state.audioBuffer ? (state.bgmVolume * 0.80) : (state.bgmVolume * 1.20);
     const vol = clamp(baseBgm, 0.01, 0.45);
     bgmGain.gain.setValueAtTime(0.001, 0);
     bgmGain.gain.linearRampToValueAtTime(vol, Math.min(0.6, totalDuration * 0.15));
@@ -353,29 +343,46 @@ async function renderMixedAudioOffline(totalDuration) {
     bgmSrc.stop(totalDuration);
   }
 
-  return await oac.startRendering();
+  const rendered = await oac.startRendering();
+  rendered._sfxEventsScheduled = sfxEventsScheduled;
+  rendered._hasVoice = !!state.audioBuffer;
+  rendered._hasBgm = !!(state.bgmBuffer && state.bgmVolume > 0.005);
+  return rendered;
 }
 
-async function encodeAudioBufferToAac(audioBuf, muxer) {
-  if (typeof AudioEncoder === 'undefined' || typeof AudioData === 'undefined') return false;
-  const cfg = { codec: 'mp4a.40.2', numberOfChannels: audioBuf.numberOfChannels, sampleRate: audioBuf.sampleRate, bitrate: 128000 };
-  try {
-    const sup = await AudioEncoder.isConfigSupported(cfg);
-    if (!sup || !sup.supported) return false;
-  } catch (e) { return false; }
+async function pickSupportedAudioConfig(numberOfChannels, sampleRate) {
+  if (typeof AudioEncoder === 'undefined' || typeof AudioData === 'undefined') return null;
+  // Prefer AAC (mp4a.40.2 — universal iOS/TikTok/macOS/Windows), fall back cleanly to Opus in MP4 (Linux Chrome / software WebCodecs)
+  const candidates = [
+    { muxerCodec: 'aac', label: 'AAC', frameSize: 1024, cfg: { codec: 'mp4a.40.2', numberOfChannels, sampleRate, bitrate: 128000 } },
+    { muxerCodec: 'opus', label: 'Opus', frameSize: 960, cfg: { codec: 'opus', numberOfChannels, sampleRate, bitrate: 128000 } }
+  ];
+  for (const cand of candidates) {
+    try {
+      const sup = await AudioEncoder.isConfigSupported(cand.cfg);
+      if (sup && sup.supported) return cand;
+    } catch (e) {}
+  }
+  return null;
+}
 
+async function encodeAudioBufferToTrack(audioBuf, muxer, audioCodecPlan) {
+  if (!audioCodecPlan || typeof AudioEncoder === 'undefined' || typeof AudioData === 'undefined') return false;
+
+  let encError = null;
   const encoder = new AudioEncoder({
     output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
-    error: err => console.error('AudioEncoder error:', err)
+    error: err => { encError = err; console.error('AudioEncoder error:', err); }
   });
-  encoder.configure(cfg);
+  encoder.configure(audioCodecPlan.cfg);
 
   const chCount = audioBuf.numberOfChannels;
   const sr = audioBuf.sampleRate;
   const totalSamples = audioBuf.length;
-  const frameChunk = 1024;
+  const frameChunk = audioCodecPlan.frameSize || 1024;
 
   for (let offset = 0; offset < totalSamples; offset += frameChunk) {
+    if (encError) throw encError;
     const count = Math.min(frameChunk, totalSamples - offset);
     const planar = new Float32Array(count * chCount);
     for (let ch = 0; ch < chCount; ch++) planar.set(audioBuf.getChannelData(ch).subarray(offset, offset + count), ch * count);
@@ -392,13 +399,14 @@ async function encodeAudioBufferToAac(audioBuf, muxer) {
   }
   await encoder.flush();
   encoder.close();
+  if (encError) throw encError;
   return true;
 }
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-async function exportMp41080p() {
-  if (state.isExporting) return;
+async function exportMp41080p(opts = {}) {
+  if (state.isExporting) return null;
   stopPlayback();
 
   const wrap = document.getElementById('exportProgressWrap');
@@ -411,15 +419,16 @@ async function exportMp41080p() {
 
   if (!hasWebCodecs || !Mp4MuxerLib) {
     setExportStatus('⚠️ Hãy mở bằng <b>Chrome / Edge / Safari 16.4+</b> để xuất chuẩn MP4 1080p (không dùng WebM).');
-    return showToast('Cần Chrome / Edge / Safari mới nhất để xuất MP4!');
+    showToast('Cần Chrome / Edge / Safari mới nhất để xuất MP4!');
+    return null;
   }
 
-  const fps = getExportFps();
-  const bitrate = getExportBitrate();
+  const fps = opts.fps || getExportFps();
+  const bitrate = opts.bitrate || getExportBitrate();
   const vConfig = await pickSupportedH264Config(fps, bitrate);
   if (!vConfig) {
     setExportStatus('⚠️ Không tìm thấy bộ mã hóa H.264 phù hợp trên thiết bị này.');
-    return;
+    return null;
   }
 
   state.isExporting = true;
@@ -428,23 +437,21 @@ async function exportMp41080p() {
   if (fill) fill.style.width = '0%';
 
   try {
-    if (txt) txt.textContent = 'Đang trộn giọng đọc & SFX mượt...';
-    setExportStatus('⏳ Bước 1/3: Đang trộn giọng đọc + SFX mượt (có vang phòng)...');
+    if (txt) txt.textContent = 'Đang trộn giọng thoại & SFX nền (15–20%)...';
+    setExportStatus('⏳ Bước 1/3: Đang trộn giọng thoại + SFX nền + nhạc nền BGM (48kHz Stereo)...');
     let mixedAudio = null;
-    let includeAudio = false;
+    let audioCodecPlan = null;
+    const exportDurFinal = state.totalDuration + (Number(state.exportTailPad) || 0.7);
+
     try {
-      const exportDur = state.totalDuration + (Number(state.exportTailPad) || 0.7);
-      mixedAudio = await renderMixedAudioOffline(exportDur);
-      if (mixedAudio && typeof AudioEncoder !== 'undefined') {
-        const aSup = await AudioEncoder.isConfigSupported({
-          codec: 'mp4a.40.2',
-          numberOfChannels: mixedAudio.numberOfChannels,
-          sampleRate: mixedAudio.sampleRate,
-          bitrate: 128000
-        });
-        includeAudio = !!(aSup && aSup.supported);
+      mixedAudio = await renderMixedAudioOffline(exportDurFinal);
+      if (mixedAudio) {
+        audioCodecPlan = await pickSupportedAudioConfig(mixedAudio.numberOfChannels, mixedAudio.sampleRate);
       }
-    } catch (e) { includeAudio = false; }
+    } catch (e) {
+      console.warn('Audio offline mix warning:', e);
+      audioCodecPlan = null;
+    }
 
     const target = new Mp4MuxerLib.ArrayBufferTarget();
     const muxerOpts = {
@@ -453,8 +460,12 @@ async function exportMp41080p() {
       fastStart: 'in-memory',
       firstTimestampBehavior: 'offset'
     };
-    if (includeAudio && mixedAudio) {
-      muxerOpts.audio = { codec: 'aac', numberOfChannels: mixedAudio.numberOfChannels, sampleRate: mixedAudio.sampleRate };
+    if (audioCodecPlan && mixedAudio) {
+      muxerOpts.audio = {
+        codec: audioCodecPlan.muxerCodec,
+        numberOfChannels: mixedAudio.numberOfChannels,
+        sampleRate: mixedAudio.sampleRate
+      };
     }
     const muxer = new Mp4MuxerLib.Muxer(muxerOpts);
 
@@ -465,7 +476,6 @@ async function exportMp41080p() {
     });
     videoEncoder.configure(vConfig);
 
-    const exportDurFinal = state.totalDuration + (Number(state.exportTailPad) || 0.7);
     const totalFrames = Math.ceil(exportDurFinal * fps);
     const frameDurUs = Math.round(1e6 / fps);
     setExportStatus(`⏳ Bước 2/3: Đang render ${totalFrames} khung hình 1080×1920 @ ${fps} FPS (H.264)...`);
@@ -488,30 +498,63 @@ async function exportMp41080p() {
       }
     }
 
-    if (txt) txt.textContent = 'Đang hoàn tất H.264 & âm thanh AAC...';
+    if (txt) txt.textContent = 'Đang hoàn tất H.264 & nén âm thanh...';
     await videoEncoder.flush();
     videoEncoder.close();
 
-    if (includeAudio && mixedAudio) {
-      setExportStatus('⏳ Bước 3/3: Đang nén âm thanh AAC & đóng gói MP4 Fast-Start...');
-      await encodeAudioBufferToAac(mixedAudio, muxer);
+    let audioEncodedOk = false;
+    if (audioCodecPlan && mixedAudio) {
+      setExportStatus(`⏳ Bước 3/3: Đang nén âm thanh ${audioCodecPlan.label} (Giọng thoại + SFX) & đóng gói MP4 Fast-Start...`);
+      audioEncodedOk = await encodeAudioBufferToTrack(mixedAudio, muxer, audioCodecPlan);
     }
 
     muxer.finalize();
     const mp4Blob = new Blob([target.buffer], { type: 'video/mp4' });
-    const filename = `${slugify(state.seriesTag)}_v13.3_${fps}fps.mp4`;
-    const url = URL.createObjectURL(mp4Blob);
-    const a = document.createElement('a');
-    a.href = url; a.download = filename;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 20000);
+    const filename = `${slugify((state.houseCode || 'nha') + '_' + state.seriesTag)}_v14_${fps}fps.mp4`;
+
+    if (!opts.skipDownload) {
+      const url = URL.createObjectURL(mp4Blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 20000);
+    }
+
+    // Compute audio peak telemetry
+    let audioPeak = 0;
+    if (mixedAudio) {
+      const ch0 = mixedAudio.getChannelData(0);
+      for (let i = 0; i < ch0.length; i += 64) {
+        const a = Math.abs(ch0[i]);
+        if (a > audioPeak) audioPeak = a;
+      }
+    }
 
     const mb = (mp4Blob.size / (1024 * 1024)).toFixed(2);
-    setExportStatus(`✅ Đã xuất thành công <b>${filename}</b> (${mb} MB • 1080×1920 • ${fps} FPS • H.264${includeAudio ? ' + AAC' : ''} • MP4 Fast-Start).`);
-    showToast(`Đã tải xong ${filename} (${mb} MB)!`);
+    const audioDetails = audioEncodedOk
+      ? `${audioCodecPlan.label} (${mixedAudio._hasVoice ? 'Giọng thoại ✓' : 'Chưa có giọng'}${mixedAudio._sfxEventsScheduled ? ` + ${mixedAudio._sfxEventsScheduled} SFX ✓` : ''}${mixedAudio._hasBgm ? ' + BGM ✓' : ''})`
+      : 'Chỉ hình';
+    setExportStatus(`✅ Đã xuất thành công <b>${filename}</b> (${mb} MB • 1080×1920 • ${fps} FPS • H.264 + ${audioDetails}).`);
+    showToast(`Đã xuất xong ${filename} (${mb} MB)!`);
+
+    return {
+      filename,
+      sizeBytes: mp4Blob.size,
+      totalFrames,
+      fps,
+      durationSec: exportDurFinal,
+      audioEncodedOk,
+      audioCodec: audioCodecPlan ? audioCodecPlan.label : null,
+      hasVoice: !!(mixedAudio && mixedAudio._hasVoice),
+      sfxEvents: (mixedAudio && mixedAudio._sfxEventsScheduled) || 0,
+      hasBgm: !!(mixedAudio && mixedAudio._hasBgm),
+      audioPeak: Math.round(audioPeak * 1000) / 1000,
+      blob: mp4Blob
+    };
   } catch (err) {
     setExportStatus(`⚠️ Lỗi xuất MP4: ${err.message || err}`);
     showToast(`Lỗi xuất MP4: ${err.message || err}`);
+    return null;
   } finally {
     state.isExporting = false;
     if (btn) btn.disabled = false;
@@ -519,4 +562,3 @@ async function exportMp41080p() {
     seekToTime(0);
   }
 }
-

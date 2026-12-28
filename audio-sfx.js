@@ -1,4 +1,4 @@
-/* NHÀ 2.5D STUDIO v13.3 — WEB AUDIO SFX, BGM AUTO-DUCKING & GEMINI AUDIO SYNC */
+/* NHÀ 3D AI STUDIO v14.0 — SUBTLE AUTO WEB AUDIO SFX (15–20% LEVEL), BGM & GEMINI AUDIO SYNC */
 
 function ensureAudioCtx() {
   if (!state.audioCtx) {
@@ -78,7 +78,7 @@ async function decodeAndAttachAudio(arrayBuf, name, rawFile = null) {
   autoSyncScenesByVoice(buf, getSelectedSpeed());
   if (typeof renderSceneEditorList === 'function') renderSceneEditorList();
   setAudioStatus(
-    `✅ Đã nạp <b>${state.audioFileName}</b> (${(getEffectiveAudioSec() / getSelectedSpeed()).toFixed(1)}s). Bấm <b>🤖 AI Nghe Giọng Khớp Cảnh</b> để chia giây chuẩn xác hơn!`,
+    `✅ Đã nạp giọng đọc <b>${state.audioFileName}</b> (${(getEffectiveAudioSec() / getSelectedSpeed()).toFixed(1)}s). Bấm <b>🤖 AI Nghe Giọng Khớp Cảnh</b> để căn giây chuẩn từng câu!`,
     true
   );
   showToast(`Đã nạp giọng đọc: ${state.audioFileName}`);
@@ -138,13 +138,19 @@ function resolveSceneSfx(sc) {
 }
 
 function buildSfxBus(ac, dest) {
+  // Subtle warm low-pass shelf on SFX bus so synth cues never sound harsh or pierce speech
   const bus = ac.createGain();
   bus.gain.value = 1.0;
-  bus.connect(dest);
+  const lp = ac.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = 4600;
+  lp.Q.value = 0.6;
+  bus.connect(lp);
+  lp.connect(dest);
   return bus;
 }
 
-function createPinkNoiseBuffer(ac, durSec = 0.5) {
+function createPinkNoiseBuffer(ac, durSec = 0.45) {
   const len = Math.max(1, Math.floor(ac.sampleRate * durSec));
   const buf = ac.createBuffer(1, len, ac.sampleRate);
   const data = buf.getChannelData(0);
@@ -157,130 +163,151 @@ function createPinkNoiseBuffer(ac, durSec = 0.5) {
     b3 = 0.86650 * b3 + white * 0.3104856;
     b4 = 0.55000 * b4 + white * 0.5329522;
     b5 = -0.7616 * b5 - white * 0.0168980;
-    data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.05;
+    data[i] = clamp((b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.14, -1, 1);
     b6 = white * 0.115926;
   }
   return buf;
 }
 
-function scheduleSfxOnContext(ac, dest, startTime, type, vol = 0.8, bus = null) {
+// Calibrated Architectural SFX Synthesizer:
+// Normalized internally so `vol = 0.18` (18% default) genuinely produces clean 15–20%
+// background level directly under voiceover — audible & tactile without masking speech!
+function scheduleSfxOnContext(ac, dest, startTime, type, vol = 0.18, bus = null) {
   const out = bus || dest;
   const t = Math.max(0, startTime);
-  const v = clamp(vol, 0.01, 1.5);
+  const v = clamp(vol, 0.005, 0.85);
 
   if (type === 'coin_rain' && state.customHookSfxBuffer) {
     const src = ac.createBufferSource();
     src.buffer = state.customHookSfxBuffer;
     const g = ac.createGain();
-    g.gain.setValueAtTime(v * 0.85, t);
+    g.gain.setValueAtTime(v * 0.95, t);
     src.connect(g); g.connect(out);
     src.start(t);
     return;
   }
 
+  // 1. Scene transition Whoosh (silky filtered pink-noise breeze)
   if (type === 'whoosh_deep') {
     const src = ac.createBufferSource();
-    src.buffer = createPinkNoiseBuffer(ac, 0.42);
+    src.buffer = createPinkNoiseBuffer(ac, 0.38);
     const flt = ac.createBiquadFilter();
     flt.type = 'bandpass';
-    flt.Q.setValueAtTime(1.1, t);
-    flt.frequency.setValueAtTime(220, t);
-    flt.frequency.exponentialRampToValueAtTime(1050, t + 0.16);
-    flt.frequency.exponentialRampToValueAtTime(190, t + 0.40);
+    flt.Q.setValueAtTime(1.15, t);
+    flt.frequency.setValueAtTime(240, t);
+    flt.frequency.exponentialRampToValueAtTime(1150, t + 0.14);
+    flt.frequency.exponentialRampToValueAtTime(210, t + 0.36);
     const g = ac.createGain();
-    g.gain.setValueAtTime(0.001, t);
-    g.gain.linearRampToValueAtTime(v * 0.45, t + 0.12);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.41);
+    g.gain.setValueAtTime(0.0005, t);
+    g.gain.linearRampToValueAtTime(v * 0.92, t + 0.11);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + 0.37);
     src.connect(flt); flt.connect(g); g.connect(out);
-    src.start(t); src.stop(t + 0.42);
+    src.start(t); src.stop(t + 0.38);
     return;
   }
 
+  // 2. Floor / Wall assembly soft architectural thud (`build_thud` / `stamp_slam`)
   if (type === 'build_thud' || type === 'stamp_slam') {
     const osc = ac.createOscillator();
     osc.type = 'triangle';
-    const baseF = type === 'stamp_slam' ? 115 : 145;
+    const baseF = type === 'stamp_slam' ? 128 : 155;
     osc.frequency.setValueAtTime(baseF, t);
-    osc.frequency.exponentialRampToValueAtTime(42, t + 0.22);
+    osc.frequency.exponentialRampToValueAtTime(48, t + 0.19);
     const g = ac.createGain();
-    g.gain.setValueAtTime(0.001, t);
-    g.gain.linearRampToValueAtTime(v * 0.48, t + 0.012);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+    g.gain.setValueAtTime(0.0005, t);
+    g.gain.linearRampToValueAtTime(v * 0.98, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + 0.22);
     osc.connect(g); g.connect(out);
-    osc.start(t); osc.stop(t + 0.26);
+    osc.start(t); osc.stop(t + 0.23);
+
+    // Subtle crisp architectural wood-settle transient
+    const click = ac.createOscillator();
+    click.type = 'sine';
+    click.frequency.setValueAtTime(420, t);
+    click.frequency.exponentialRampToValueAtTime(160, t + 0.045);
+    const cg = ac.createGain();
+    cg.gain.setValueAtTime(0.0005, t);
+    cg.gain.linearRampToValueAtTime(v * 0.35, t + 0.005);
+    cg.gain.exponentialRampToValueAtTime(0.0005, t + 0.055);
+    click.connect(cg); cg.connect(out);
+    click.start(t); click.stop(t + 0.06);
     return;
   }
 
+  // 3. Floor separation / lift (`floor_lift`)
   if (type === 'floor_lift') {
     const osc = ac.createOscillator();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(180, t);
-    osc.frequency.exponentialRampToValueAtTime(520, t + 0.34);
+    osc.frequency.setValueAtTime(210, t);
+    osc.frequency.exponentialRampToValueAtTime(540, t + 0.30);
     const g = ac.createGain();
-    g.gain.setValueAtTime(0.001, t);
-    g.gain.linearRampToValueAtTime(v * 0.24, t + 0.08);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
+    g.gain.setValueAtTime(0.0005, t);
+    g.gain.linearRampToValueAtTime(v * 0.72, t + 0.07);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + 0.34);
     osc.connect(g); g.connect(out);
-    osc.start(t); osc.stop(t + 0.38);
+    osc.start(t); osc.stop(t + 0.36);
     return;
   }
 
+  // 4. Budget shimmer (`coin_rain`)
   if (type === 'coin_rain') {
-    [1318, 1760, 2093, 2637].forEach((freq, i) => {
-      const dt = t + i * 0.075;
+    [1046.5, 1318.5, 1568.0, 2093.0].forEach((freq, i) => {
+      const dt = t + i * 0.068;
       const osc = ac.createOscillator();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(freq, dt);
       const g = ac.createGain();
-      g.gain.setValueAtTime(0.001, dt);
-      g.gain.linearRampToValueAtTime(v * 0.16, dt + 0.01);
-      g.gain.exponentialRampToValueAtTime(0.001, dt + 0.24);
+      g.gain.setValueAtTime(0.0005, dt);
+      g.gain.linearRampToValueAtTime(v * 0.45, dt + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0005, dt + 0.22);
       osc.connect(g); g.connect(out);
-      osc.start(dt); osc.stop(dt + 0.26);
+      osc.start(dt); osc.stop(dt + 0.24);
     });
     return;
   }
 
+  // 5. Final CTA warm architectural chime (`cta_chime`)
   if (type === 'cta_chime') {
     [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
-      const dt = t + i * 0.06;
+      const dt = t + i * 0.055;
       const osc = ac.createOscillator();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(freq, dt);
       const g = ac.createGain();
-      g.gain.setValueAtTime(0.001, dt);
-      g.gain.linearRampToValueAtTime(v * 0.18, dt + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.001, dt + 0.65);
+      g.gain.setValueAtTime(0.0005, dt);
+      g.gain.linearRampToValueAtTime(v * 0.46, dt + 0.018);
+      g.gain.exponentialRampToValueAtTime(0.0005, dt + 0.56);
       osc.connect(g); g.connect(out);
-      osc.start(dt); osc.stop(dt + 0.68);
+      osc.start(dt); osc.stop(dt + 0.58);
     });
     return;
   }
 
-  // Default: soft wood pop / tick (`room_pop`)
+  // 6. Default: crisp subtle label pop (`room_pop`)
   const osc = ac.createOscillator();
   osc.type = 'sine';
-  osc.frequency.setValueAtTime(520, t);
-  osc.frequency.exponentialRampToValueAtTime(240, t + 0.065);
+  osc.frequency.setValueAtTime(640, t);
+  osc.frequency.exponentialRampToValueAtTime(340, t + 0.065);
   const g = ac.createGain();
-  g.gain.setValueAtTime(0.001, t);
-  g.gain.linearRampToValueAtTime(v * 0.28, t + 0.006);
-  g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+  g.gain.setValueAtTime(0.0005, t);
+  g.gain.linearRampToValueAtTime(v * 0.78, t + 0.006);
+  g.gain.exponentialRampToValueAtTime(0.0005, t + 0.085);
   osc.connect(g); g.connect(out);
-  osc.start(t); osc.stop(t + 0.10);
+  osc.start(t); osc.stop(t + 0.095);
 }
 
-function playLiveSfx(type) {
-  if (!state.sfxEnabled || state.sfxVolume <= 0.01) return;
+function playLiveSfx(type, scale = 1.0) {
+  if (!state.sfxEnabled || state.sfxVolume <= 0.005) return;
   const ac = ensureAudioCtx();
   if (!ac) return;
   if (ac.state === 'suspended') ac.resume().catch(() => {});
-  scheduleSfxOnContext(ac, ac.destination, ac.currentTime + 0.01, type, state.sfxVolume);
+  const bus = buildSfxBus(ac, ac.destination);
+  scheduleSfxOnContext(ac, ac.destination, ac.currentTime + 0.01, type, state.sfxVolume * scale, bus);
 }
 
 function playAllDemoSfx() {
-  const list = ['whoosh_deep', 'room_pop', 'build_thud', 'floor_lift', 'cta_chime'];
-  list.forEach((s, i) => setTimeout(() => playLiveSfx(s), i * 380));
+  const list = ['whoosh_deep', 'build_thud', 'room_pop', 'floor_lift', 'cta_chime'];
+  list.forEach((s, i) => setTimeout(() => playLiveSfx(s), i * 360));
 }
 
 async function toggleMicRecording() {
@@ -317,16 +344,16 @@ async function toggleMicRecording() {
 
 async function syncScenesWithGeminiAudio() {
   if (!state.audioFileRaw) {
-    return showToast('Hãy nạp file giọng đọc (.mp3) trước!');
+    return showToast('Hãy nạp file giọng đọc (.mp3 / .wav) trước!');
   }
   const keyEl = document.getElementById('geminiKeyInput');
   const modEl = document.getElementById('geminiModelSelect');
   const apiKey = keyEl ? keyEl.value.trim() : '';
   if (!apiKey) {
-    showToast('Hãy dán Gemini API Key ở Tab 1 trước!');
+    showToast('Hãy dán Gemini API Key ở Bước 1 trước!');
     return;
   }
-  const chosenModel = modEl ? modEl.value : 'gemini-3.5-flash-lite';
+  const chosenModel = modEl ? modEl.value : GEMINI_DEFAULT_MODEL;
   const totalSec = getEffectiveAudioSec() / getSelectedSpeed();
   setAudioStatus(`⏳ Đang gửi file giọng (${totalSec.toFixed(1)}s) cho <b>${chosenModel}</b> nghe &amp; căn từng cảnh...`, false);
   try {
@@ -334,19 +361,15 @@ async function syncScenesWithGeminiAudio() {
     const mime = state.audioFileRaw.type || 'audio/mp3';
     const sceneSummaries = state.scenes.map((s, i) => `#${i + 1}: "${s.voice || s.title}"`).join('\n');
     const prompt = `Listen carefully to this Vietnamese voiceover (total effective duration: ${totalSec.toFixed(1)} seconds) and align these ${state.scenes.length} scenes in exact spoken order:\n${sceneSummaries}\nReturn ONLY JSON: { "durations": [d1, d2, ...] } where the sum of durations equals approximately ${totalSec.toFixed(1)}.`;
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(chosenModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const resp = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: b64 } }] }],
-        generationConfig: { temperature: 0.1, responseMimeType: 'application/json' }
-      })
+
+    const { parsed, modelUsed } = await callGeminiJsonApi({
+      apiKey,
+      model: chosenModel,
+      parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: b64 } }],
+      temperature: 0.1,
+      onStatus: msg => setAudioStatus(msg, false)
     });
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-    const data = await resp.json();
-    const rawText = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts && data.candidates[0].content.parts[0] && data.candidates[0].content.parts[0].text) || '';
-    const parsed = JSON.parse(rawText.replace(/```json|```/g, '').trim());
+
     if (!parsed || !Array.isArray(parsed.durations) || parsed.durations.length !== state.scenes.length) {
       throw new Error('Số cảnh trả về không khớp.');
     }
@@ -355,7 +378,7 @@ async function syncScenesWithGeminiAudio() {
     });
     recalcTimeline();
     if (typeof renderSceneEditorList === 'function') renderSceneEditorList();
-    setAudioStatus(`✅ AI đã nghe và căn khớp thời lượng cho cả <b>${state.scenes.length} cảnh</b> (${state.totalDuration.toFixed(1)}s)!`, true);
+    setAudioStatus(`✅ AI (${modelUsed}) đã nghe và căn khớp thời lượng cho cả <b>${state.scenes.length} cảnh</b> (${state.totalDuration.toFixed(1)}s)!`, true);
     showToast('AI đã căn khớp giọng đọc thành công!');
   } catch (err) {
     setAudioStatus(`⚠️ Lỗi AI nghe giọng (${err.message}). Đang dùng chia tự động theo số từ.`, true);
