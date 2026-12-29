@@ -826,13 +826,13 @@ function extractHeroTitleParts(sceneObj, isHook) {
   }
 
   // 2. House Code + Dimension (e.g., "MẪU NHÀ [N520] • 5×20M")
-  const codeDimRe = /(\[?[A-Z]\d{2,5}\]?(?:\s*[•\-]\s*\d+(?:[.,]\d+)?\s*[x×]\s*\d+(?:[.,]\d+)?\s*m?²?)?)/i;
+  const codeDimRe = /((?<![A-Z0-9])\[?(?:\d{1,2}X\d{1,2}|[A-Z]{1,3}\d{2,5})\]?(?![A-Z0-9])(?:\s*[•\-]\s*\d+(?:[.,]\d+)?\s*[x×]\s*\d+(?:[.,]\d+)?\s*m?²?)?)/i;
   const dimRe = /(\d+(?:[.,]\d+)?\s*[x×]\s*\d+(?:[.,]\d+)?\s*m²?|\d+\s*m²)/i;
   if (sceneObj.layout === 'final_house_reveal' || sceneObj.layout === 'price_cta') {
     const cd = rawTitle.match(codeDimRe);
     if (cd) {
       const rest = rawTitle.replace(cd[0], '').replace(/[•:\-–—]+/g, ' ').replace(/\s+/g, ' ').trim();
-      return { kicker: rest || 'MẪU NHÀ HIỆN ĐẠI', hero: cd[1].toUpperCase(), isNumericHero: true };
+      return { kicker: rest || 'MẪU NHÀ HIỆN ĐẠI', hero: cd[1].toUpperCase().replace(/[\[\]]/g, ''), isNumericHero: true };
     }
   }
 
