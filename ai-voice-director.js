@@ -540,6 +540,10 @@ function applyAiVoice3DResult(parsed, originalVoiceover) {
   setVal('nextTopicInput', state.nextTopic);
   setChk('chkArchFxAuto', true);
 
+  if (typeof extractExplicitRoomAreas === "function") {
+    state.roomAreaOverrides = extractExplicitRoomAreas(originalVoiceover, state.scenes);
+  }
+
   // Rebuild 3D model + Architectural Analysis Effects + Auto-assign 3–4 Featured Photos + Timeline + Preview
   rebuildParametricHouse();
   if (typeof syncFeaturedRoomPhotoKeys === 'function') syncFeaturedRoomPhotoKeys(true);

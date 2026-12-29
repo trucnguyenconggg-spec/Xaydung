@@ -20,6 +20,11 @@ const ARCH_EFFECT_KEYWORDS = {
 };
 
 function resolveActiveArchEffects(sceneObj) {
+  const lay = sceneObj && sceneObj.layout;
+  if (lay === 'hero_photo_hook' || lay === 'budget_hook' || lay === 'size_challenge_hook' || lay === 'compare_split_hook' ||
+      lay === 'ending_cost_hero' || lay === 'final_house_reveal' || lay === 'price_cta') {
+    return { airflow: false, sunbeams: false, plumbing: false };
+  }
   const manual = state.archEffects || { auto: true, airflow: false, sunbeams: false, plumbing: false };
   let airflow = !!manual.airflow;
   let sunbeams = !!manual.sunbeams;

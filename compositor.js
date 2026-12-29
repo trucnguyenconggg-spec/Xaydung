@@ -391,7 +391,7 @@ function isRoomPhotoFeatured(roomKey) {
 
 // Upgraded "PHỐI CẢNH THỰC TẾ" Glassmorphism Callout Photo Card:
 // Points directly to the active 3D room (paired with 3D glowing floor perimeter), capped to 3–4 highlight zones!
-function drawRoomPhotoCard(c, th, rm, ax, ay, rAlpha, localProg, titleVisible) {
+function drawRoomPhotoCard(c, th, rm, ax, ay, rAlpha, localProg, titleVisible, sceneObj = null) {
   if (!state.showRoomPhotos || rAlpha <= 0.03 || !isRoomPhotoFeatured(rm.key)) return false;
   const img = getRoomInteriorPhoto(rm.key);
   if (!img || !img.naturalWidth) return false;
@@ -496,7 +496,8 @@ function drawRoomPhotoCard(c, th, rm, ax, ay, rAlpha, localProg, titleVisible) {
   c.fillStyle = gold;
   c.fill();
 
-  const txt = (rm.key === 'stairs' || rm.key === 'atrium') ? rm.label.toUpperCase() : `${rm.label.toUpperCase()} • ~${rm.areaM2}M²`;
+  const _ar1 = typeof resolveRoomAreaDisplay === 'function' ? resolveRoomAreaDisplay(rm, sceneObj) : { value: rm.areaM2, exact: false };
+  const txt = (rm.key === 'stairs' || rm.key === 'atrium') ? rm.label.toUpperCase() : `${rm.label.toUpperCase()} • ${_ar1.exact ? '' : '~'}${_ar1.value}M²`;
   c.font = `900 23px ${FONT_ARCH}`;
   c.fillStyle = '#ffffff';
   c.shadowColor = 'rgba(0, 0, 0, 0.7)';
@@ -516,7 +517,7 @@ function drawRoomPhotoCard(c, th, rm, ax, ay, rAlpha, localProg, titleVisible) {
   return true;
 }
 
-function drawAllRoomLabels(c, th, hudData, layout, localProg) {
+function drawAllRoomLabels(c, th, hudData, layout, localProg, sceneObj = null) {
   if (!hudData || hudData.activeFloorForLabels < 1) return;
   const rm = hudData.focusRoomMeta;
   const rAlpha = clamp(Number(hudData.radarAlpha) || 0, 0, 1);
@@ -580,14 +581,15 @@ function drawAllRoomLabels(c, th, hudData, layout, localProg) {
 
   // 2. "PHỐI CẢNH THỰC TẾ" CALLOUT PHOTO CARD (Auto-enabled on up to 3–4 standout rooms!)
   const isTourTitleStillVisible = !state.declutterText || localProg < 0.50;
-  const drewPhoto = drawRoomPhotoCard(c, th, rm, ax, ay, rAlpha, localProg, isTourTitleStillVisible);
+  const drewPhoto = drawRoomPhotoCard(c, th, rm, ax, ay, rAlpha, localProg, isTourTitleStillVisible, sceneObj);
   if (drewPhoto) return;
 
   // 3. GLASSMORPHISM ARCHITECTURAL ROOM CALLOUT TAG (for non-featured rooms so screen stays sleek!)
   if (!state.showRoomLabels) return;
   c.save();
   c.globalAlpha = rAlpha;
-  const txt = (rm.key === 'stairs' || rm.key === 'atrium') ? rm.label.toUpperCase() : `${rm.label.toUpperCase()} • ~${rm.areaM2}M²`;
+  const _ar2 = typeof resolveRoomAreaDisplay === 'function' ? resolveRoomAreaDisplay(rm, sceneObj) : { value: rm.areaM2, exact: false };
+  const txt = (rm.key === 'stairs' || rm.key === 'atrium') ? rm.label.toUpperCase() : `${rm.label.toUpperCase()} • ${_ar2.exact ? '' : '~'}${_ar2.value}M²`;
   c.font = `800 26px ${FONT_ARCH}`;
   const tw = c.measureText(txt).width;
   const bw = Math.min(SAFE.width - 36, tw + 56);
@@ -874,8 +876,8 @@ function extractHeroTitleParts(sceneObj, isHook) {
 function drawTitleBlock(c, th, sceneObj, localProg, yTop, isHook = false, localT = 0.5) {
   const isClosing = sceneObj.layout === 'final_house_reveal' || sceneObj.layout === 'price_cta';
   const enterSec = localT !== undefined ? localT : (localProg * 5.0);
-  const pHero = easeOutQuart(clamp(enterSec / 0.25, 0, 1));
-  const pSub = easeOutQuart(clamp((enterSec - 0.05) / 0.25, 0, 1));
+  const pHero = easeOutQuart(clamp(enterSec / 0.15, 0, 1));
+  const pSub = easeOutQuart(clamp((enterSec - 0.03) / 0.15, 0, 1));
 
   // Optional legacy auto-fade ONLY if user explicitly checks Declutter Mode
   const autoFadeTour = state.declutterText && !isHook && !isClosing;
@@ -1459,7 +1461,6 @@ function renderSceneToCanvas(targetCtx, sceneObj, sceneIdx, localProg, localT = 
     drawHeroPhotoLeadIn(c, th, localProg);
   } else if (layout === 'budget_hook') {
     drawHeroPhotoLeadIn(c, th, localProg);
-    drawLightCoins(c, localProg, 1 - clamp((localProg - 0.65) / 0.30, 0, 1));
   } else if (layout === 'size_challenge_hook') {
     drawHeroPhotoLeadIn(c, th, localProg);
   } else if (layout === 'compare_split_hook') {
@@ -1499,8 +1500,9 @@ function renderSceneToCanvas(targetCtx, sceneObj, sceneIdx, localProg, localT = 
   c.fillRect(0, H - 520, W, 520);
 
   // 5. Room Callout Labels + Active Architectural Analysis Badges
-  drawAllRoomLabels(c, th, hudData, layout, localProg);
-  drawArchAnalysisBadges(c, hudData.activeArchFx, localT);
+  drawAllRoomLabels(c, th, hudData, layout, localProg, sceneObj);
+  const hideArchBadges = isHook || layout === 'ending_cost_hero' || layout === 'price_cta' || layout === 'final_house_reveal';
+  if (!hideArchBadges) drawArchAnalysisBadges(c, hudData.activeArchFx, localT);
 
   // 6. HUD, Header, Crisp 0.2s Title & Safe-Zone Cards
   drawArchHud(c, th, hudData, sceneIdx, state.scenes.length);
@@ -1517,9 +1519,6 @@ function renderSceneToCanvas(targetCtx, sceneObj, sceneIdx, localProg, localT = 
   } else if (layout === 'price_cta' || layout === 'final_house_reveal') {
     drawCtaCard(c, th, localProg, localT);
   } else {
-    if (sceneObj.stamp && isHook && layout !== 'size_challenge_hook' && layout !== 'compare_split_hook') {
-      drawRedStamp(c, th, sceneObj.stamp, localProg, SAFE.right - 185, 920);
-    }
     drawSpecsRow(c, th, sceneObj.specs, localProg, SAFE.bottom - 18, localT);
   }
 

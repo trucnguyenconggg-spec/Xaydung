@@ -154,22 +154,63 @@ function validateFloorAreaCoverage(rooms, landW, landD) {
 
 // Mỗi phòng được nhắc trong thoại phải có ĐÚNG 1 cảnh dừng camera.
 const ROOM_VOICE_PATTERNS = {
-  parking:  /(đậu xe|đỗ xe|ô tô|gara|sân xe)/i,
-  koi_pond: /(hồ cá|cá koi)/i,
-  living:   /(phòng khách|sảnh khách)/i,
-  kitchen:  /(bếp|phòng ăn|bàn ăn)/i,
+  parking:  /(sân trước|sân đậu xe|bãi đỗ xe|đậu xe|đỗ xe|ô tô|7 chỗ|4 chỗ|gara|sân xe)/i,
+  garden:   /(sân trước|sân vườn|tiểu cảnh trước)/i,
+  koi_pond: /(hồ cá|cá koi|hồ koi)/i,
+  lobby:    /(sảnh đón|sảnh tam cấp)/i,
+  living:   /(phòng khách|p\.\s*khách|sảnh khách)/i,
   stairs:   /(cầu thang)/i,
   atrium:   /(giếng trời)/i,
+  kitchen:  /(phòng bếp|khu bếp|bếp\s*(?:&|và)?\s*bàn ăn|bếp|phòng ăn|bàn ăn)/i,
+  wc1:      /(wc\s*1|wc chung|vệ sinh chung|wc|vệ sinh|toilet|nhà tắm)/i,
+  wc2:      /(wc\s*2|wc riêng|vệ sinh riêng)/i,
   backyard: /(sân sau)/i,
-  master:   /(phòng ngủ master|ngủ master|phòng ngủ lớn)/i,
-  bedroom1: /(phòng ngủ\s*(số\s*)?(1|một))\b/i,
-  bedroom2: /(phòng ngủ\s*(số\s*)?(2|hai))\b/i,
-  bedroom3: /(phòng ngủ\s*(số\s*)?(3|ba))\b/i,
-  wc1:      /(wc|vệ sinh|toilet|nhà tắm)/i,
-  common:   /(phòng thờ)/i,
+  master:   /(phòng ngủ master|ngủ master|phòng ngủ lớn|pn\s*master)/i,
+  bedroom1: /(phòng ngủ\s*(?:số\s*)?(?:1|một)|pn\s*1)\b/i,
+  bedroom2: /(phòng ngủ\s*(?:số\s*)?(?:2|hai)|pn\s*2)\b/i,
+  bedroom3: /(phòng ngủ\s*(?:số\s*)?(?:3|ba)|pn\s*3)\b/i,
+  lounge:   /(sinh hoạt chung)/i,
+  common:   /(phòng thờ|p\.\s*thờ)/i,
   laundry:  /(sân phơi|giặt phơi)/i,
   terrace:  /(sân thượng|ban công)/i
 };
+
+// Thứ tự chuẩn Tầng 1 từ trước ra sau: Sân trước/đậu xe -> Phòng khách -> Cầu thang & Giếng trời -> Bếp -> WC -> Sân sau
+const FLOOR1_CANON_ORDER = ['parking', 'garden', 'koi_pond', 'lobby', 'living', 'stairs', 'atrium', 'kitchen', 'wc1', 'wc2', 'backyard'];
+
+function sortStopsForScene(stopKeys, floorNum, sceneVoice) {
+  const vc = String(sceneVoice || '');
+  const canonIdx = k => {
+    const idx = FLOOR1_CANON_ORDER.indexOf(k);
+    return idx >= 0 ? idx : 99;
+  };
+  const posOf = k => {
+    const pt = ROOM_VOICE_PATTERNS[k] || (k === 'wc2' ? ROOM_VOICE_PATTERNS.wc1 : null);
+    const m = pt ? vc.match(pt) : null;
+    return m ? m.index : 1e6;
+  };
+  const arr = [...stopKeys];
+  arr.sort((a, b) => {
+    const pa = posOf(a), pb = posOf(b);
+    if (pa !== pb) return pa - pb;
+    if (floorNum === 1) return canonIdx(a) - canonIdx(b);
+    return 0;
+  });
+  // Guard Tầng 1: nếu có cả Sân trước/đậu xe và Phòng khách trong cùng cảnh nhưng thoại không nhắc Phòng khách trước Sân trước -> luôn giữ Sân trước trước Phòng khách
+  if (floorNum === 1) {
+    const frontKey = arr.find(k => k === 'parking' || k === 'garden' || k === 'koi_pond');
+    const livIdx = arr.indexOf('living');
+    const frIdx = frontKey ? arr.indexOf(frontKey) : -1;
+    if (frIdx > livIdx && livIdx >= 0) {
+      const pFront = posOf(frontKey), pLiv = posOf('living');
+      if (pFront >= 1e6 || pFront <= pLiv) {
+        arr.splice(frIdx, 1);
+        arr.splice(livIdx, 0, frontKey);
+      }
+    }
+  }
+  return arr;
+}
 
 function enforceOneScenePerRoom(scenes, floorLayouts, voiceText) {
   if (!Array.isArray(scenes) || !scenes.length) return scenes;
@@ -182,10 +223,7 @@ function enforceOneScenePerRoom(scenes, floorLayouts, voiceText) {
       const kk = String(k);
       if (keys.has(kk) && !claimed.has(kk) && !seen.includes(kk)) { seen.push(kk); claimed.add(kk); }
     });
-    const vc = String(sc.voice || '');
-    const posOf = k => { const pt = ROOM_VOICE_PATTERNS[k] || (k === 'wc2' ? ROOM_VOICE_PATTERNS.wc1 : null); const m = pt ? vc.match(pt) : null; return m ? m.index : 1e6; };
-    seen.sort((a, b) => posOf(a) - posOf(b));
-    sc.tourStops = seen;
+    sc.tourStops = sortStopsForScene(seen, f, sc.voice);
   });
   const voice = String(voiceText || '');
   [1, 2, 3].forEach(f => {
@@ -194,11 +232,76 @@ function enforceOneScenePerRoom(scenes, floorLayouts, voiceText) {
       if (!pat || claimed.has(r.key) || !pat.test(voice)) return;
       const cand = scenes.filter(s => (s.floor || 1) === f && s.layout !== 'ending_cost_hero' && s.layout !== 'final_house_reveal' && s.layout !== 'price_cta');
       if (!cand.length) return;
-      const best = cand.find(s => pat.test(String(s.voice || ''))) || cand[cand.length - 1];
-      best.tourStops = (best.tourStops || []).concat(r.key);
-      { const vc2 = String(best.voice || ''); const pos2 = k => { const pt = ROOM_VOICE_PATTERNS[k]; const m = pt ? vc2.match(pt) : null; return m ? m.index : 1e6; }; best.tourStops.sort((a, b) => pos2(a) - pos2(b)); }
+      const best = cand.find(s => pat.test(String(s.voice || ''))) || (f === 1 && (r.key === 'parking' || r.key === 'garden') ? cand[0] : cand[cand.length - 1]);
+      best.tourStops = sortStopsForScene((best.tourStops || []).concat(r.key), f, best.voice);
       claimed.add(r.key);
     });
   });
   return scenes;
+}
+
+// Đồng bộ 1 nguồn diện tích duy nhất: trích xuất số m² rõ ràng từ lời thoại hoặc specs chân trang
+const ROOM_AREA_EXTRACTORS = [
+  ['parking',  /(?:sân\s*trước|sân\s*đậu\s*xe|sân\s*xe|gara)[^.,;\n|]{0,28}?(\d+(?:[.,]\d+)?)\s*(?:m²|m2|mét\s*vuông)/gi],
+  ['garden',   /(?:sân\s*trước|sân\s*vườn)[^.,;\n|]{0,24}?(\d+(?:[.,]\d+)?)\s*(?:m²|m2|mét\s*vuông)/gi],
+  ['living',   /(?:phòng\s*khách|p\.\s*khách|pk)[^.,;\n|]{0,24}?(\d+(?:[.,]\d+)?)\s*(?:m²|m2|mét\s*vuông)/gi],
+  ['kitchen',  /(?:phòng\s*bếp|bếp\s*(?:&|và)?\s*bàn\s*ăn|bếp\s*ăn|khu\s*bếp|bếp)[^.,;\n|]{0,24}?(\d+(?:[.,]\d+)?)\s*(?:m²|m2|mét\s*vuông)/gi],
+  ['backyard', /(?:sân\s*sau)[^.,;\n|]{0,24}?(\d+(?:[.,]\d+)?)\s*(?:m²|m2|mét\s*vuông)/gi],
+  ['master',   /(?:phòng\s*ngủ\s*master|ngủ\s*master|pn\s*master|phòng\s*ngủ\s*lớn)[^.,;\n|]{0,24}?(\d+(?:[.,]\d+)?)\s*(?:m²|m2|mét\s*vuông)/gi],
+  ['bedroom1', /(?:phòng\s*ngủ\s*(?:số\s*)?(?:1|một)|pn\s*1)[^.,;\n|]{0,24}?(\d+(?:[.,]\d+)?)\s*(?:m²|m2|mét\s*vuông)/gi],
+  ['bedroom2', /(?:phòng\s*ngủ\s*(?:số\s*)?(?:2|hai)|pn\s*2)[^.,;\n|]{0,24}?(\d+(?:[.,]\d+)?)\s*(?:m²|m2|mét\s*vuông)/gi],
+  ['bedroom3', /(?:phòng\s*ngủ\s*(?:số\s*)?(?:3|ba)|pn\s*3)[^.,;\n|]{0,24}?(\d+(?:[.,]\d+)?)\s*(?:m²|m2|mét\s*vuông)/gi],
+  ['wc1',      /(?:wc\s*1|wc\s*chung|vệ\s*sinh\s*1|wc)[^.,;\n|]{0,20}?(\d+(?:[.,]\d+)?)\s*(?:m²|m2|mét\s*vuông)/gi],
+  ['wc2',      /(?:wc\s*2|wc\s*riêng|vệ\s*sinh\s*2)[^.,;\n|]{0,20}?(\d+(?:[.,]\d+)?)\s*(?:m²|m2|mét\s*vuông)/gi],
+  ['lounge',   /(?:sinh\s*hoạt\s*chung)[^.,;\n|]{0,24}?(\d+(?:[.,]\d+)?)\s*(?:m²|m2|mét\s*vuông)/gi],
+  ['common',   /(?:phòng\s*thờ|p\.\s*thờ)[^.,;\n|]{0,24}?(\d+(?:[.,]\d+)?)\s*(?:m²|m2|mét\s*vuông)/gi],
+  ['laundry',  /(?:sân\s*phơi|giặt\s*phơi)[^.,;\n|]{0,24}?(\d+(?:[.,]\d+)?)\s*(?:m²|m2|mét\s*vuông)/gi],
+  ['terrace',  /(?:sân\s*thượng|ban\s*công)[^.,;\n|]{0,24}?(\d+(?:[.,]\d+)?)\s*(?:m²|m2|mét\s*vuông)/gi]
+];
+
+function extractExplicitRoomAreasFromText(text) {
+  const out = {};
+  const src = String(text || '');
+  if (!src) return out;
+  for (const [key, re] of ROOM_AREA_EXTRACTORS) {
+    re.lastIndex = 0;
+    const m = re.exec(src);
+    if (m && m[1]) {
+      const val = parseFloat(m[1].replace(',', '.'));
+      if (val >= 2 && val <= 120) out[key] = Math.round(val * 10) / 10;
+    }
+  }
+  return out;
+}
+
+function extractExplicitRoomAreas(voiceText, scenes) {
+  const corpus = [String(voiceText || '')];
+  if (Array.isArray(scenes)) {
+    scenes.forEach(sc => {
+      if (sc && Array.isArray(sc.specs)) corpus.push(sc.specs.join(' | '));
+      if (sc && sc.voice) corpus.push(sc.voice);
+    });
+  }
+  // Ưu tiên specs chân trang (chi tiết gọn) rồi đến lời thoại
+  const fromVoice = extractExplicitRoomAreasFromText(String(voiceText || '') + ' ' + (Array.isArray(scenes) ? scenes.map(s => s.voice || '').join(' ') : ''));
+  const fromSpecs = extractExplicitRoomAreasFromText(Array.isArray(scenes) ? scenes.map(s => (s.specs || []).join(' | ')).join(' | ') : '');
+  return { ...fromVoice, ...fromSpecs };
+}
+
+function resolveRoomAreaDisplay(rm, sceneObj) {
+  if (!rm) return { value: 0, exact: false };
+  // 1. Ưu tiên diện tích ghi ngay trong specs/voice của cảnh hiện tại
+  if (sceneObj) {
+    const localSpecMap = extractExplicitRoomAreasFromText((sceneObj.specs || []).join(' | '));
+    if (localSpecMap[rm.key] !== undefined) return { value: localSpecMap[rm.key], exact: true };
+    const localVoiceMap = extractExplicitRoomAreasFromText(sceneObj.voice || '');
+    if (localVoiceMap[rm.key] !== undefined) return { value: localVoiceMap[rm.key], exact: true };
+  }
+  // 2. Sau đó lấy từ bảng đồng bộ toàn video (state.roomAreaOverrides hoặc tự trích từ state.scenes/voiceoverText)
+  const overrides = (typeof state !== 'undefined' && state.roomAreaOverrides && Object.keys(state.roomAreaOverrides).length)
+    ? state.roomAreaOverrides
+    : extractExplicitRoomAreas(typeof state !== 'undefined' ? state.voiceoverText : '', typeof state !== 'undefined' ? state.scenes : []);
+  if (overrides[rm.key] !== undefined) return { value: overrides[rm.key], exact: true };
+  // 3. Mặc định dùng diện tích từ layout 3D
+  return { value: rm.areaM2, exact: false };
 }

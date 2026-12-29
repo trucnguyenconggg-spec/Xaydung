@@ -1755,7 +1755,7 @@ function evaluateFloorTourPoseAndActiveRoom(sceneIdx, localProg) {
   };
 
   // Crisp 0.2s real-time fade-in for room label & radar, holding bright at 1.0 all segment long!
-  const radarIn = easeOutCubic(clamp(segLocalSec / 0.20, 0, 1));
+  const radarIn = easeOutCubic(clamp(segLocalSec / 0.15, 0, 1));
   const radarOut = (segIdx < stops.length - 1) ? clamp((segDurSec - segLocalSec) / 0.12, 0, 1) : 1.0;
 
   return {

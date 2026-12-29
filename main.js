@@ -642,7 +642,7 @@ function tryRestoreAutosave() {
       state.geminiModel = data.geminiModel;
     }
     if (data.wallCutScale) state.wallCutScale = clamp(Number(data.wallCutScale), 0.48, 0.98);
-    if (data.cameraLeadSec !== undefined) state.cameraLeadSec = clamp(Number(data.cameraLeadSec), 0, 1.2);
+    if (data.cameraLeadSec !== undefined) state.cameraLeadSec = clamp(Number(data.cameraLeadSec), 0, 2.0);
     if (data.declutterText !== undefined) state.declutterText = !!data.declutterText;
     if (data.showRoomPhotos !== undefined) state.showRoomPhotos = !!data.showRoomPhotos;
     if (Array.isArray(data.featuredPhotoKeys)) state.featuredPhotoKeys = data.featuredPhotoKeys.slice(0, MAX_FEATURED_ROOM_PHOTOS);
@@ -1019,11 +1019,18 @@ function bootApp() {
     scheduleAutosave();
     renderFrameAtTime(state.currentTime);
   });
-  safeOn('cameraLeadSlider', 'input', e => {
-    const tenths = clamp(parseInt(e.target.value, 10) || 0, 0, 12);
-    state.cameraLeadSec = tenths / 10;
+  const updateLeadLabel = () => {
+    const tenths = Math.round(clamp(Number(state.cameraLeadSec) || 0, 0, 2.0) * 10);
+    const sl = document.getElementById('cameraLeadSlider');
+    if (sl) sl.value = String(tenths);
     const lbl = document.getElementById('cameraLeadLabel');
-    if (lbl) lbl.textContent = `${state.cameraLeadSec.toFixed(1)}s ${tenths === 6 ? '(Chuẩn dẫn hình)' : (tenths === 0 ? '(Cùng lúc)' : '(Đi trước thoại)')}`;
+    if (lbl) lbl.textContent = `+${(tenths / 10).toFixed(1)}s ${tenths === 8 ? '(Chuẩn dẫn hình)' : (tenths === 0 ? '(Cùng lúc)' : '(Đi trước thoại)')}`;
+  };
+  updateLeadLabel();
+  safeOn('cameraLeadSlider', 'input', e => {
+    const tenths = clamp(parseInt(e.target.value, 10) || 0, 0, 20);
+    state.cameraLeadSec = tenths / 10;
+    updateLeadLabel();
     scheduleAutosave();
     renderFrameAtTime(state.currentTime);
   });
