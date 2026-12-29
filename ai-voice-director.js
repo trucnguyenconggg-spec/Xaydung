@@ -222,7 +222,9 @@ QUY TẮC CỐT LÕI — BẮT BUỘC TUÂN THỦ 100%:
    - Nếu lời thoại nói "sân phơi" / "giặt phơi" -> PHẢI dùng key: "laundry", label: "Sân phơi" (hoặc "Giặt phơi").
    - Nếu lời thoại nói "giếng trời" -> dùng key: "atrium" (hoặc kết hợp cạnh "stairs"), label: "Giếng trời".
    - Đánh số "Phòng ngủ 1", "Phòng ngủ 2", "Phòng ngủ 3", "Phòng ngủ Master" CHÍNH XÁC 100% theo đúng thứ tự xuất hiện trong lời thoại (dùng các key: "bedroom1", "bedroom2", "bedroom3", "master").
-   - Mỗi tầng phải là danh sách phòng có tọa độ chuẩn hóa (x, z, w, d) trong khoảng 0.0..1.0, KHÔNG CHỒNG LẤN, phủ kín diện tích lô đất. Quy ước tọa độ: z = 0.0 là PHÍA SAU NHÀ (Sân sau / WC sau / Sân phơi), z = 1.0 là MẶT TIỀN PHÍA TRƯỚC (Sân đậu xe / Ban công / Sân trước).
+   - Mỗi tầng trong "floorLayouts" CHỈ là DANH SÁCH PHÒNG theo thứ tự từ MẶT TIỀN (phía trước) → PHÍA SAU nhà, mỗi phần tử chỉ có { "key", "label" }. TUYỆT ĐỐI KHÔNG tự bịa tọa độ x/z/w/d hay diện tích từng phòng — phần mềm sẽ tự chia mặt bằng sao cho tổng diện tích các phòng đúng bằng (rộng × sâu) của tầng. Mỗi phòng chỉ xuất hiện 1 lần; số lượng phòng trên mỗi tầng phải thực tế với bề rộng đất (đất hẹp 4m thì không quá 5 phòng/tầng).
+   - Chỉ đưa vào các thông số được lời thoại nói rõ (ví dụ sân trước, sân sau, số phòng ngủ); không tự thêm phòng không được nhắc.
+   - "floorLabel": ghi đúng số tầng theo lời thoại, ví dụ "2 TẦNG 1 TUM"; "floors" là số tầng xây dựng thực (không đếm tum/sân thượng thành 1 tầng thứ 3 nếu thoại nói "tum"). TUYỆT ĐỐI KHÔNG tự đổi "2 tầng" thành "3 tầng".
    - Các key phòng hợp lệ DUY NHẤT: "parking", "koi_pond", "garden", "lobby", "living", "stairs", "atrium", "kitchen", "backyard", "master", "bedroom1", "bedroom2", "bedroom3", "wc1", "wc2", "lounge", "common", "laundry", "terrace".
 
 2. TỰ ĐỘNG BẬT HIỆU ỨNG PHÂN TÍCH KIẾN TRÚC 3D TRONG TỪNG CẢNH:
@@ -234,7 +236,7 @@ QUY TẮC CỐT LÕI — BẮT BUỘC TUÂN THỦ 100%:
 3. TỰ ĐỘNG TRÍCH XUẤT BẢNG DỰ TOÁN & MÃ NHÀ CTA:
    - Trích xuất chính xác tổng kinh phí và 3 hạng mục (Phần thô / Hoàn thiện / Nội thất) từ lời thoại vào "costBreakdown": { "total": "...", "items": ["Phần thô: ...", "Hoàn thiện: ...", "Nội thất: ..."] }. Nếu lời thoại có nhắc dự toán/chi phí, BẮT BUỘC tạo 1 cảnh có layout: "ending_cost_hero" với specs chính là 3 hạng mục dự toán đó.
    - Trích xuất mã nhà (ví dụ: N520, NP3T, BT815...) từ lời thoại; nếu thoại chưa nêu mã nhà, tự tạo mã ngắn gọn theo kích thước (VD: đất 5x20 -> "N520").
-   - Đặt CTA cuối theo đúng mẫu: "Comment [MÃ NHÀ] bên dưới — Nhận miễn phí Bản vẽ kích thước & List thiết bị hoàn thiện". TUYỆT ĐỐI KHÔNG ghi chữ "ZALO:" hay số điện thoại giả.
+   - Đặt CTA cuối theo đúng mẫu: "Comment MÃ NHÀ bên dưới — Nhận miễn phí Bản vẽ kích thước & List thiết bị hoàn thiện". TUYỆT ĐỐI KHÔNG ghi chữ "ZALO:" hay số điện thoại giả.
 
 4. CHIA CẢNH KHỚP NGUYÊN VĂN LỜI THOẠI:
    - Chia toàn bộ lời thoại thành 6–9 cảnh mạch lạc, theo đúng thứ tự người đọc nói. Trường "voice" của các cảnh ghép lại phải chứa trọn vẹn lời thoại gốc của người dùng.
@@ -247,17 +249,20 @@ QUY TẮC CỐT LÕI — BẮT BUỘC TUÂN THỦ 100%:
    - "transition" hợp lệ: "morph_cross", "zoom_punch", "whip_pan", "wipe_glow", "flash_cut".
    - "sfx" hợp lệ: "auto", "whoosh_deep", "coin_rain", "build_thud", "floor_lift", "room_pop", "stamp_slam", "cta_chime".
    - "title" <= 7 từ IN HOA sắc gọn; "subtitle" <= 11 từ; "specs" đúng 3 mục ngắn gọn.
+   - CẤM ngắt/viết tiêu đề, phụ đề bắt đầu bằng liên từ cụt (VÀ, VỚI, HOẶC, NHƯNG, CÙNG, ...) hoặc kết thúc lửng (ví dụ "VÀ BẾP MỞ"). Mỗi tiêu đề/phụ đề phải là cụm từ trọn nghĩa, ngắn, tự nhiên (ví dụ "PHÒNG KHÁCH & BẾP MỞ").
+   - MỌI phòng được nhắc tên trong lời thoại (ví dụ "phòng ngủ số 3", "phòng thờ", "WC") phải xuất hiện trong "tourStops" của ĐÚNG 1 cảnh (không thiếu, không lặp ở 2 cảnh, không nhảy cóc), để camera dừng lại và hiện nhãn phòng đó.
 
 CẤU TRÚC JSON BẮT BUỘC TRẢ VỀ:
 {
   "house": {
     "landWidth": 5,
     "landDepth": 20,
-    "floors": 3,
+    "floors": 2,
+    "floorLabel": "2 TẦNG 1 TUM",
     "roofStyle": "flat",
     "parkingMode": "car",
     "houseCode": "N520",
-    "seriesTag": "NHÀ PHỐ 5×20M • 3 TẦNG HIỆN ĐẠI"
+    "seriesTag": "NHÀ PHỐ 5×20M • 2 TẦNG 1 TUM"
   },
   "costBreakdown": {
     "total": "2,1 TỶ",
@@ -266,11 +271,12 @@ CẤU TRÚC JSON BẮT BUỘC TRẢ VỀ:
   "cta": {
     "houseCode": "N520",
     "label": "NHẬN MIỄN PHÍ BẢN VẼ & LIST THIẾT BỊ",
-    "text": "Comment [N520] bên dưới — Nhận miễn phí Bản vẽ kích thước & List thiết bị hoàn thiện"
+    "text": "Comment N520 bên dưới — Nhận miễn phí Bản vẽ kích thước & List thiết bị hoàn thiện"
   },
   "floorLayouts": {
     "1": [
-      { "key": "parking", "label": "Sân đậu xe 7 chỗ", "x": 0.0, "z": 0.76, "w": 1.0, "d": 0.24 }
+      { "key": "parking", "label": "Sân đậu xe 7 chỗ" },
+      { "key": "living", "label": "Phòng khách" }
     ],
     "2": [],
     "3": []
@@ -374,24 +380,20 @@ function sanitizeFloorRooms(rawRooms, floorNum, fullVoiceLower) {
     });
   }
 
-  // Normalize bounding span to cleanly fill 0..1 without empty outer margin
-  if (cleaned.length >= 2) {
-    let minX = 1, maxX = 0, minZ = 1, maxZ = 0;
-    cleaned.forEach(r => {
-      minX = Math.min(minX, r.x); maxX = Math.max(maxX, r.x + r.w);
-      minZ = Math.min(minZ, r.z); maxZ = Math.max(maxZ, r.z + r.d);
-    });
-    const spanX = maxX - minX, spanZ = maxZ - minZ;
-    if (spanX > 0.3 && spanZ > 0.3 && (spanX < 0.94 || spanZ < 0.94)) {
-      cleaned.forEach(r => {
-        r.x = clamp(Math.round(((r.x - minX) / spanX) * 1000) / 1000, 0, 0.94);
-        r.z = clamp(Math.round(((r.z - minZ) / spanZ) * 1000) / 1000, 0, 0.94);
-        r.w = clamp(Math.round((r.w / spanX) * 1000) / 1000, 0.08, 1.0);
-        r.d = clamp(Math.round((r.d / spanZ) * 1000) / 1000, 0.08, 1.0);
-      });
-    }
-  }
-
+  // Deterministic layout: ignore AI geometry, keep ONLY the ordered room list (front -> back)
+  const hasCoords = rawRooms.every(r => r && r.z !== undefined);
+  const ordered = cleaned.map((r, i) => ({ r, i, c: r.z + r.d * 0.5 }));
+  if (hasCoords) ordered.sort((a, b) => (b.c - a.c) || (a.i - b.i));
+  const seenKeys = new Set();
+  const list = [];
+  ordered.forEach(o => {
+    const k = o.r.key;
+    if (seenKeys.has(k) && k !== 'wc1' && k !== 'wc2') return; // mỗi phòng chỉ 1 lần
+    seenKeys.add(k);
+    list.push({ key: k, label: o.r.label });
+  });
+  const laid = computeDeterministicFloorLayout(list, state.landWidth, state.landDepth);
+  if (laid.length) return laid;
   return cleaned;
 }
 
@@ -413,6 +415,15 @@ function applyAiVoice3DResult(parsed, originalVoiceover) {
     parkingMode = 'bikes';
   }
 
+  // Số tầng hiển thị: ưu tiên đúng lời thoại ("2 tầng 1 tum"), không tự đổi thành 3 tầng
+  const mFl = voiceLower.match(/(\d|một|hai|ba|bốn)\s*tầng\s*(?:và\s*)?(?:(\d|một)\s*)?(tum|lửng|sân thượng)?/);
+  const numMap = { 'một': 1, 'hai': 2, 'ba': 3, 'bốn': 4 };
+  if (mFl) {
+    const n = numMap[mFl[1]] || parseInt(mFl[1], 10) || fl;
+    state.floorLabel = `${n} TẦNG` + (mFl[3] ? ` ${mFl[2] ? (numMap[mFl[2]] || mFl[2]) : 1} ${mFl[3].toUpperCase()}` : '');
+  } else {
+    state.floorLabel = String(house.floorLabel || '').replace(/zalo\s*:?/gi, '').trim().toUpperCase().slice(0, 24);
+  }
   state.landWidth = lw;
   state.landDepth = ld;
   state.floors = fl;
@@ -423,9 +434,9 @@ function applyAiVoice3DResult(parsed, originalVoiceover) {
   const rawCode = (parsed.cta && parsed.cta.houseCode) || house.houseCode || `N${Math.round(lw)}${Math.round(ld)}`;
   const houseCode = String(rawCode).trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 12) || `N${Math.round(lw)}${Math.round(ld)}`;
   state.houseCode = houseCode;
-  state.seriesTag = String(house.seriesTag || `NHÀ ${lw}×${ld}M • ${fl} TẦNG HIỆN ĐẠI`).replace(/zalo\s*:?/gi, '').trim().slice(0, 46);
+  state.seriesTag = String((mFl ? `NHÀ ${lw}×${ld}M • ${getFloorLabel()}` : '') || house.seriesTag || `NHÀ ${lw}×${ld}M • ${getFloorLabel()} HIỆN ĐẠI`).replace(/zalo\s*:?/gi, '').trim().slice(0, 46);
   state.ctaLabel = String((parsed.cta && parsed.cta.label) || 'NHẬN MIỄN PHÍ BẢN VẼ & LIST THIẾT BỊ').replace(/zalo\s*:?/gi, '').trim().slice(0, 44);
-  const aiCtaText = String((parsed.cta && parsed.cta.text) || '').replace(/zalo\s*:?/gi, '').trim();
+  const aiCtaText = String((parsed.cta && parsed.cta.text) || '').replace(/[\[\]]/g, '').replace(/zalo\s*:?/gi, '').trim();
   state.nextTopic = (aiCtaText && aiCtaText.includes(houseCode)) ? aiCtaText : buildDefaultCtaText(houseCode);
 
   // 3. Cost Breakdown (Phần thô / Hoàn thiện / Nội thất)
@@ -476,6 +487,15 @@ function applyAiVoice3DResult(parsed, originalVoiceover) {
     throw new Error('AI không trả về danh sách cảnh (scenes).');
   }
 
+  if ((state.introHouseImg || state.landPhotoImg) && rawScenes[0] && ![ 'hero_photo_hook','budget_hook','size_challenge_hook','compare_split_hook' ].includes(rawScenes[0].layout)) rawScenes[0].layout = 'hero_photo_hook';
+  enforceOneScenePerRoom(rawScenes, state.floorLayouts, voiceLower);
+  if (mFl) {
+    const fixFl = t => String(t || '').replace(/\b\d\s*TẦNG(?:\s*\d\s*(?:TUM|LỬNG|SÂN THƯỢNG))?/gi, m => (/^\d/.test(m) && m.trim()[0] !== state.floorLabel[0]) ? state.floorLabel : m);
+    rawScenes.forEach(sc => {
+      ['title', 'subtitle', 'highlight', 'stamp'].forEach(k => { if (sc[k]) sc[k] = fixFl(sc[k]); });
+      if (Array.isArray(sc.specs)) sc.specs = sc.specs.map(fixFl);
+    });
+  }
   state.scenes = rawScenes.map((raw, idx) => {
     const sc = normalizeScene(raw, idx, rawScenes.length);
     // Strip any accidental "ZALO:" from highlight/subtitle
@@ -555,7 +575,7 @@ function renderAiBuildSummary() {
     <div class="ai-sum-grid">
       <div class="ai-sum-pill">📐 <b>${state.landWidth}×${state.landDepth}m</b> • ${state.floors} Tầng</div>
       <div class="ai-sum-pill">🎬 <b>${state.scenes.length} cảnh</b> (${state.totalDuration.toFixed(1)}s)</div>
-      <div class="ai-sum-pill">🏷️ Mã nhà: <b>[${state.houseCode}]</b></div>
+      <div class="ai-sum-pill">🏷️ Mã nhà: <b>${state.houseCode}</b></div>
       <div class="ai-sum-pill">🖼️ Thẻ phối cảnh: <b>${featuredSet.size}/${cap}</b></div>
     </div>
     <div id="aiSummaryFloorsWrap" class="ai-sum-floors"></div>
@@ -670,11 +690,24 @@ async function generate3DFromVoiceover() {
   try {
     const userPrompt = `Dưới đây là toàn bộ lời thoại tiếng Việt của video kiến trúc 3D. Hãy phân tích chính xác 100% từng chi tiết và trả về JSON đầy đủ theo đúng quy tắc:\n\n"""\n${voiceText}\n"""`;
 
+    // Bản vẽ mặt bằng (nếu có) → gửi kèm Gemini Vision để đọc vị trí phòng, cầu thang, WC, số đo
+    const parts = [{ text: userPrompt }];
+    const bpFloors = [1, 2, 3].filter(f => state.blueprintFiles && state.blueprintFiles[f]);
+    for (const f of bpFloors) {
+      try {
+        const file = state.blueprintFiles[f];
+        const b64 = await fileToBase64(file);
+        parts.push({ text: `Ảnh bản vẽ mặt bằng TẦNG ${f} (đọc thứ tự phòng từ mặt tiền → phía sau, cầu thang, WC, số đo; áp dụng vào "floorLayouts" tầng ${f}):` });
+        parts.push({ inline_data: { mime_type: file.type || 'image/jpeg', data: b64 } });
+      } catch (be) { /* bỏ qua ảnh lỗi */ }
+    }
+    if (bpFloors.length) setStatus(`⏳ Đã đính kèm ${bpFloors.length} ảnh mặt bằng — Gemini Vision đang đọc bản vẽ & thoại...`);
+
     const { parsed, modelUsed } = await callGeminiJsonApi({
       apiKey,
       model: chosenModel,
       systemInstruction: VOICE_TO_3D_SYSTEM_PROMPT,
-      parts: [{ text: userPrompt }],
+      parts,
       temperature: 0.12,
       onStatus: setStatus
     });
@@ -693,7 +726,7 @@ async function generate3DFromVoiceover() {
 
     applyAiVoice3DResult(parsed, voiceText);
 
-    setStatus(`✅ <b>Dựng cảnh 3D hoàn tất bằng ${modelUsed}!</b> Đã tạo mô hình <b>${state.landWidth}×${state.landDepth}m (${state.floors} tầng)</b> với <b>${state.scenes.length} cảnh</b> khớp 100% thoại, hiệu ứng 3D & mã nhà <b>[${state.houseCode}]</b>.`);
+    setStatus(`✅ <b>Dựng cảnh 3D hoàn tất bằng ${modelUsed}!</b> Đã tạo mô hình <b>${state.landWidth}×${state.landDepth}m (${state.floors} tầng)</b> với <b>${state.scenes.length} cảnh</b> khớp 100% thoại, hiệu ứng 3D & mã nhà <b>${state.houseCode}</b>.`);
     showToast(`AI đã dựng xong ${state.scenes.length} cảnh 3D từ lời thoại!`);
 
     // Smoothly guide user to Step 2 so they immediately see the summary & 3D preview

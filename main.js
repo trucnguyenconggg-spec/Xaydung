@@ -4,7 +4,7 @@
    ========================================================================== */
 function syncMetadataToDimensions() {
   const dim = `${state.landWidth}×${state.landDepth}M`;
-  state.seriesTag = `NHÀ ${dim} • ${state.floors} TẦNG HIỆN ĐẠI`;
+  state.seriesTag = `NHÀ ${dim} • ${getFloorLabel()} HIỆN ĐẠI`;
   state.ctaLabel = 'NHẬN MIỄN PHÍ BẢN VẼ & LIST THIẾT BỊ';
   if (!state.houseCode || /^N\d+$/.test(state.houseCode)) {
     state.houseCode = `N${Math.round(state.landWidth)}${Math.round(state.landDepth)}`;
@@ -103,7 +103,7 @@ function autoGenerateScenesFromCurrentHouse() {
       layout: 'size_challenge_hook',
       floor: 1, targetRoom: 'all', camera: 'top_to_iso', transition: 'morph_cross', sfx: 'whoosh_deep',
       effects: { airflow: false, sunbeams: false, plumbing: false },
-      title: `NHÀ ${lw}×${ld}M • ${fCount} TẦNG`,
+      title: `NHÀ ${lw}×${ld}M • ${getFloorLabel()}`,
       subtitle: `${hasParking ? 'ĐẬU Ô TÔ 7 CHỖ • ' : ''}SÁNG THOÁNG TỪNG KHÔNG GIAN`,
       highlight: 'PHÂN TÍCH CÔNG NĂNG 3D CHI TIẾT',
       stamp: `MÃ ${code}`,
@@ -168,7 +168,7 @@ function autoGenerateScenesFromCurrentHouse() {
     layout: 'ending_cost_hero', floor: fCount, targetRoom: 'all', camera: 'orbit_180', transition: 'zoom_punch', sfx: 'stamp_slam',
     effects: { airflow: true, sunbeams: true, plumbing: true },
     title: 'DỰ TOÁN CHI PHÍ THAM KHẢO',
-    subtitle: `${lw}×${ld}M • ${fCount} TẦNG • TỔNG ~${(state.costBreakdown && state.costBreakdown.total) || '2,1 TỶ'}`,
+    subtitle: `${lw}×${ld}M • ${getFloorLabel()} • TỔNG ~${(state.costBreakdown && state.costBreakdown.total) || '2,1 TỶ'}`,
     highlight: 'TỐI ƯU CÔNG NĂNG & CHI PHÍ',
     stamp: (state.costBreakdown && state.costBreakdown.total) || '2,1 TỶ',
     specs: costItems,
@@ -179,9 +179,9 @@ function autoGenerateScenesFromCurrentHouse() {
   scenes.push({
     layout: 'final_house_reveal', floor: fCount, targetRoom: 'all', camera: 'zoom_in', transition: 'morph_cross', sfx: 'cta_chime',
     effects: { airflow: false, sunbeams: false, plumbing: false },
-    title: `MẪU NHÀ [${code}] • ${lw}×${ld}M`,
-    subtitle: `${fCount} TẦNG HIỆN ĐẠI • ĐẸP CHUẨN KIẾN TRÚC`,
-    highlight: `COMMENT [${code}] ĐỂ NHẬN BẢN VẼ`,
+    title: `MẪU NHÀ ${code} • ${lw}×${ld}M`,
+    subtitle: `${getFloorLabel()} HIỆN ĐẠI • ĐẸP CHUẨN KIẾN TRÚC`,
+    highlight: `NHẬN BẢN VẼ MIỄN PHÍ`,
     stamp: `MÃ ${code}`,
     specs: [`${lw}×${ld}m (${area}m²)`, `${fCount} Tầng Full`, `Mã nhà ${code}`],
     voice: `Comment ${code} bên dưới để nhận miễn phí bản vẽ kích thước chi tiết và list thiết bị hoàn thiện nhé!`,
@@ -492,10 +492,10 @@ function buildMasterAiPromptV5() {
     fTxt.push(`Tầng ${f}: [${rms}]`);
   }
   return `Hãy viết kịch bản video 9:16 giới thiệu nhà 3D (6–8 cảnh) trả về ĐÚNG 1 MẢNG JSON:
-- Đất: ${state.landWidth}m × ${state.landDepth}m | Số tầng: ${state.floors} | Mã nhà: [${state.houseCode}]
+- Đất: ${state.landWidth}m × ${state.landDepth}m | Số tầng: ${state.floors} | Mã nhà: ${state.houseCode}
 - Các phòng: ${fTxt.join(' ; ')}
 - Mỗi cảnh gồm: layout, floor, targetRoom, tourStops, camera, transition, sfx, effects: { airflow, sunbeams, plumbing }, title, subtitle, highlight, stamp, specs (3 mục), voice, duration.
-- CTA cuối theo mẫu: "Comment [${state.houseCode}] bên dưới — Nhận miễn phí Bản vẽ kích thước & List thiết bị hoàn thiện" (không dùng ZALO).`;
+- CTA cuối theo mẫu: "Comment ${state.houseCode} bên dưới — Nhận miễn phí Bản vẽ kích thước & List thiết bị hoàn thiện" (không dùng ZALO).`;
 }
 
 function updateReadinessChecklist() {
@@ -505,7 +505,7 @@ function updateReadinessChecklist() {
   const sfxPct = Math.round((Number(state.sfxVolume) || 0) * 100);
   dom.readinessBox.innerHTML = `
     <div class="r-ok">✅ Đồ họa 3D Studio v14.0 (ACESFilmic + RoomEnvironment + Procedural PBR + Đế Plinth): <b>${state.landWidth}×${state.landDepth}m • ${state.floors} Tầng</b></div>
-    <div class="r-ok">✅ Vùng an toàn TikTok 9:16: <b>Chừa 26% đáy</b> • Mã nhà CTA: <b>[${state.houseCode}]</b> • Chữ sáng rõ 0.2s</div>
+    <div class="r-ok">✅ Vùng an toàn TikTok 9:16: <b>Chừa 26% đáy</b> • Mã nhà CTA: <b>${state.houseCode}</b> • Chữ sáng rõ 0.2s</div>
     <div class="${state.audioBuffer ? 'r-ok' : 'r-warn'}">${state.audioBuffer ? '✅' : '💡'} Âm thanh: ${state.audioBuffer ? `<b>Giọng thoại (${state.audioFileName}) ✓</b>` : 'Chưa nạp giọng đọc (.mp3 / .wav)'} • ${state.sfxEnabled ? `<b>SFX tự động (${sfxPct}%) ✓</b>` : 'SFX đang tắt'}${state.bgmBuffer ? ` • 🎶 BGM: <b>${state.bgmFileName}</b>` : ''}</div>
     <div class="${hasWc ? 'r-ok' : 'r-warn'}">${hasWc ? '✅' : '⚠️'} Bộ xuất MP4 1080×1920 @ ${fps} FPS: ${hasWc ? 'WebCodecs H.264 + AAC + mp4-muxer (Sẵn sàng)' : 'Cần Chrome / Edge / Safari 16.4+'}</div>
   `;
@@ -1072,6 +1072,50 @@ function bootApp() {
     });
   });
 
+  // Step 1: Hook photo (house / land) + multi-floor blueprints
+  safeOn('step1HookPhotoInput', 'change', async e => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    try {
+      const img = await loadImageFile(f);
+      const isLand = (document.getElementById('hookTypeSelect') || {}).value === 'land';
+      if (isLand) { state.landPhotoImg = img; state.introHouseImg = null; }
+      else { state.introHouseImg = img; state.landPhotoImg = null; state.introHouseName = f.name; }
+      state.hookPhotoType = isLand ? 'land' : 'house';
+      const st = document.getElementById('step1HookStatus');
+      if (st) st.innerHTML = `✅ ${isLand ? 'Lô đất' : 'Nhà hoàn thiện'}: <b>${f.name}</b>`;
+      const clr = document.getElementById('step1HookClear'); if (clr) clr.classList.remove('hidden');
+      if (typeof ensureHookSceneForPhoto === 'function') ensureHookSceneForPhoto();
+      updateReadinessChecklist();
+      renderFrameAtTime(state.currentTime);
+    } catch (err) { showToast(err.message || 'Không đọc được ảnh hook'); }
+    e.target.value = '';
+  });
+  safeOn('step1HookClear', 'click', () => {
+    state.introHouseImg = null; state.landPhotoImg = null;
+    const st = document.getElementById('step1HookStatus'); if (st) st.textContent = 'Đã gỡ ảnh hook.';
+    const clr = document.getElementById('step1HookClear'); if (clr) clr.classList.add('hidden');
+    renderFrameAtTime(state.currentTime);
+  });
+  safeOn('step1BlueprintInput', 'change', async e => {
+    const files = Array.from(e.target.files || []).slice(0, 3);
+    for (let i = 0; i < files.length; i++) {
+      state.blueprintFiles[i + 1] = files[i];
+      try { state.blueprintImgs[i + 1] = await loadImageFile(files[i]); } catch (err) {}
+      const st = document.getElementById(`bpStatus${i + 1}`);
+      if (st) st.textContent = `📐 ${files[i].name.slice(0, 18)}...`;
+    }
+    const st = document.getElementById('step1BlueprintStatus');
+    if (st) st.innerHTML = files.length ? `✅ ${files.map((f, i) => `Tầng ${i + 1}: <b>${f.name}</b>`).join(' • ')}` : '';
+    const clr = document.getElementById('step1BlueprintClear'); if (clr && files.length) clr.classList.remove('hidden');
+    e.target.value = '';
+  });
+  safeOn('step1BlueprintClear', 'click', () => {
+    state.blueprintFiles = {}; state.blueprintImgs = {};
+    const st = document.getElementById('step1BlueprintStatus'); if (st) st.textContent = 'Đã gỡ ảnh mặt bằng.';
+    const clr = document.getElementById('step1BlueprintClear'); if (clr) clr.classList.add('hidden');
+  });
+
   // Hook Video & Intro/Final Photos
   safeOn('introHookVideoInput', 'change', e => {
     const f = e.target.files && e.target.files[0];
@@ -1407,3 +1451,11 @@ function bootApp() {
 
 if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', bootApp);
 else bootApp();
+
+// Nếu có ảnh hook nhưng cảnh 1 chưa phải layout hook ảnh → đổi sang hero_photo_hook
+function ensureHookSceneForPhoto() {
+  if (!(state.introHouseImg || state.landPhotoImg) || !state.scenes || !state.scenes.length) return;
+  const hooks = ['hero_photo_hook', 'budget_hook', 'size_challenge_hook', 'compare_split_hook'];
+  if (!hooks.includes(state.scenes[0].layout)) state.scenes[0].layout = 'hero_photo_hook';
+  if (typeof recalcTimeline === 'function') recalcTimeline();
+}

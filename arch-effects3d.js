@@ -92,21 +92,22 @@ function createAirflowArrowMesh() {
   const mat = new THREE.MeshStandardMaterial({
     color: 0xbae6fd,
     emissive: 0x38bdf8,
-    emissiveIntensity: 1.15,
-    roughness: 0.18,
-    metalness: 0.1,
+    emissiveIntensity: 0.55,
+    roughness: 0.4,
+    metalness: 0.0,
     transparent: true,
-    opacity: 0.96
+    opacity: 0.45,
+    depthWrite: false
   });
   // Pointed aerodynamic chevron cone aligned along +Z (for lookAt!)
-  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.20, 0.50, 12), mat);
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.20, 10), mat);
   cone.rotation.x = Math.PI / 2;
-  cone.position.z = 0.20;
+  cone.position.z = 0.08;
   g.add(cone);
 
-  const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.025, 0.52, 10), mat);
+  const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.010, 0.21, 8), mat);
   tail.rotation.x = Math.PI / 2;
-  tail.position.z = -0.24;
+  tail.position.z = -0.10;
   g.add(tail);
 
   return g;
@@ -147,7 +148,7 @@ function rebuildArchEffects3D() {
   const streamDefs = [
     // Track 1: Front cool breeze -> Living -> Atrium -> Backyard exhaust
     [
-      new THREE.Vector3(-hw * 0.18, 1.05, hd * 1.05),
+      new THREE.Vector3(-hw * 0.18, 1.05, hd * 0.92),
       new THREE.Vector3(-hw * 0.10, 1.15, hd * 0.40),
       new THREE.Vector3(atriumAnchor.cx, 1.35, atriumAnchor.cz),
       new THREE.Vector3(rearX, 1.45, rearZ),
@@ -163,7 +164,7 @@ function rebuildArchEffects3D() {
     ],
     // Track 3: Upper-level cross-ventilation (Balcony -> Upper floor -> Sân phơi / Sân sau)
     [
-      new THREE.Vector3(hw * 0.22, Math.max(1.5, (nFloors - 1) * FLOOR_H + 1.05), hd * 1.02),
+      new THREE.Vector3(hw * 0.22, Math.max(1.5, (nFloors - 1) * FLOOR_H + 1.05), hd * 0.92),
       new THREE.Vector3(hw * 0.12, Math.max(1.6, (nFloors - 1) * FLOOR_H + 1.18), hd * 0.25),
       new THREE.Vector3(atriumAnchor.cx + 0.18, Math.max(1.7, (nFloors - 1) * FLOOR_H + 1.30), atriumAnchor.cz - 0.20),
       new THREE.Vector3(topExitX, Math.max(2.0, (nFloors - 1) * FLOOR_H + 1.55), rearZ - 0.55)
@@ -172,11 +173,11 @@ function rebuildArchEffects3D() {
 
   streamDefs.forEach((pts, tIdx) => {
     const curve = new THREE.CatmullRomCurve3(pts);
-    const tubeGeo = new THREE.TubeGeometry(curve, 44, 0.065, 8, false);
+    const tubeGeo = new THREE.TubeGeometry(curve, 44, 0.020, 6, false);
     const tubeMat = new THREE.MeshBasicMaterial({
       color: 0x38bdf8,
       transparent: true,
-      opacity: 0.48,
+      opacity: 0.22,
       depthWrite: false,
       blending: THREE.AdditiveBlending
     });
@@ -185,7 +186,7 @@ function rebuildArchEffects3D() {
     airflowGroup.add(tubeMesh);
 
     const arrows = [];
-    const arrowCount = 4;
+    const arrowCount = 3;
     for (let a = 0; a < arrowCount; a++) {
       const ar = createAirflowArrowMesh();
       ar.renderOrder = 11;
@@ -214,7 +215,7 @@ function rebuildArchEffects3D() {
       color: 0xfff3b0,
       map: texCache.sunbeamAlpha,
       transparent: true,
-      opacity: idx === 0 ? 0.42 : 0.28,
+      opacity: idx === 0 ? 0.18 : 0.15,
       side: THREE.DoubleSide,
       depthWrite: false,
       blending: THREE.AdditiveBlending
@@ -246,6 +247,7 @@ function rebuildArchEffects3D() {
     const topRing = new THREE.Mesh(ringGeo, ringMat);
     topRing.rotation.x = -Math.PI / 2;
     topRing.position.y = totalH + 0.45;
+    topRing.visible = false; // bỏ vòng sáng gắt
     unit.add(topRing);
 
     // Warm sunlit pool glow on Floor 1
@@ -260,26 +262,27 @@ function rebuildArchEffects3D() {
     const pool = new THREE.Mesh(poolGeo, poolMat);
     pool.rotation.x = -Math.PI / 2;
     pool.position.y = SLAB_H + 0.08;
+    pool.visible = false; // bỏ vòng loang sáng dưới sàn
     unit.add(pool);
 
     unit.position.set(st.cx, 0, st.cz);
     sunbeamsGroup.add(unit);
-    archEffects3D.sunbeamUnits.push({ unit, shaftGroup, topRing, planeMat, poolMat, baseH: beamH, baseOpacity: idx === 0 ? 0.42 : 0.28 });
+    archEffects3D.sunbeamUnits.push({ unit, shaftGroup, topRing, planeMat, poolMat, baseH: beamH, baseOpacity: idx === 0 ? 0.18 : 0.15 });
   });
 
   /* ------------------------------------------------------------------------
      3. VERTICAL WC TECHNICAL PLUMBING SHAFT (`plumbingGroup`)
      ------------------------------------------------------------------------ */
-  const shaftH = totalH + 0.65;
+  const shaftH = Math.max(1.5, totalH - 0.12); // giữ trong phạm vi chiều cao các tầng, không vọt lên trời
   const pRoot = new THREE.Group();
   pRoot.position.set(wcStack.cx, 0, wcStack.cz);
 
   // Translucent technical shaft box highlight (hộp kỹ thuật trục WC)
-  const chaseGeo = new THREE.BoxGeometry(0.54, shaftH, 0.40);
+  const chaseGeo = new THREE.BoxGeometry(0.36, shaftH, 0.28);
   const chaseMat = new THREE.MeshBasicMaterial({
     color: 0x38bdf8,
     transparent: true,
-    opacity: 0.14,
+    opacity: 0.06,
     depthWrite: false
   });
   const chaseBox = new THREE.Mesh(chaseGeo, chaseMat);
@@ -287,25 +290,28 @@ function rebuildArchEffects3D() {
   chaseBox.renderOrder = 8;
   const chaseEdges = new THREE.LineSegments(
     new THREE.EdgesGeometry(chaseGeo),
-    new THREE.LineBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.85 })
+    new THREE.LineBasicMaterial({ color: 0x9ccbe6, transparent: true, opacity: 0.4 })
   );
   chaseBox.add(chaseEdges);
   pRoot.add(chaseBox);
 
   // 3 color-coded vertical MEP riser pipes
   const pipeSpecs = [
-    { x: -0.11, z: 0.0, r: 0.068, col: 0xf59e0b, em: 0xd97706 }, // Main drainage stack (Amber)
-    { x:  0.07, z: 0.04, r: 0.044, col: 0x38bdf8, em: 0x0284c7 }, // Cold water supply (Cyan)
-    { x:  0.16, z: -0.04, r: 0.036, col: 0x34d399, em: 0x059669 } // Vent pipe (Emerald)
+    { x: -0.08, z: 0.0, r: 0.030, col: 0xe9a86a, em: 0xb9783a }, // Main drainage stack (Amber)
+    { x:  0.05, z: 0.03, r: 0.020, col: 0x7fb6dc, em: 0x4a86ad }, // Cold water supply (Cyan)
+    { x:  0.11, z: -0.03, r: 0.016, col: 0x8fcab5, em: 0x5d9c86 } // Vent pipe (Emerald)
   ];
   const pipes = [];
   pipeSpecs.forEach(sp => {
     const pMat = new THREE.MeshStandardMaterial({
       color: sp.col,
       emissive: sp.em,
-      emissiveIntensity: 0.72,
-      roughness: 0.25,
-      metalness: 0.45
+      emissiveIntensity: 0.3,
+      roughness: 0.4,
+      metalness: 0.1,
+      transparent: true,
+      opacity: 0.65,
+      depthWrite: false
     });
     const pMesh = new THREE.Mesh(new THREE.CylinderGeometry(sp.r, sp.r, shaftH, 12), pMat);
     pMesh.position.set(sp.x, shaftH * 0.5, sp.z);
@@ -319,16 +325,16 @@ function rebuildArchEffects3D() {
   for (let f = 0; f < nFloors; f++) {
     const cGrp = new THREE.Group();
     const collar = new THREE.Mesh(
-      new THREE.TorusGeometry(0.28, 0.032, 10, 24),
-      new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.88 })
+      new THREE.TorusGeometry(0.20, 0.012, 8, 24),
+      new THREE.MeshBasicMaterial({ color: 0xf2d48a, transparent: true, opacity: 0.5 })
     );
     collar.rotation.x = Math.PI / 2;
     cGrp.add(collar);
 
     // Horizontal stub into WC fixture area
     const stub = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.036, 0.036, 0.52, 8),
-      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.65, roughness: 0.3 })
+      new THREE.CylinderGeometry(0.014, 0.014, 0.36, 8),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.3, roughness: 0.4, transparent: true, opacity: 0.6 })
     );
     stub.rotation.z = Math.PI / 2;
     stub.position.set(-0.26, 0.26, 0.14);
@@ -344,14 +350,14 @@ function rebuildArchEffects3D() {
   for (let i = 0; i < 4; i++) {
     const isSupply = i % 2 === 0;
     const pulse = new THREE.Mesh(
-      new THREE.SphereGeometry(0.088, 12, 10),
+      new THREE.SphereGeometry(0.04, 10, 8),
       new THREE.MeshBasicMaterial({
         color: isSupply ? 0x7dd3fc : 0xfcd34d,
         transparent: true,
-        opacity: 0.92
+        opacity: 0.6
       })
     );
-    pulse.position.set(isSupply ? 0.07 : -0.11, 0.5, isSupply ? 0.04 : 0);
+    pulse.position.set(isSupply ? 0.05 : -0.08, 0.5, isSupply ? 0.03 : 0);
     pulse.renderOrder = 12;
     pRoot.add(pulse);
     pulses.push({ mesh: pulse, dir: isSupply ? 1 : -1, phase: i * 0.25 });
@@ -395,7 +401,7 @@ function updateArchEffects3D(sceneObj, localProg) {
   if (active.airflow) {
     archEffects3D.airflowGroup.scale.y = clamp(heightRatio, 0.55, 1.65);
     archEffects3D.airflowTracks.forEach(tr => {
-      tr.tubeMat.opacity = 0.28 + 0.12 * Math.sin(localProg * Math.PI * 4);
+      tr.tubeMat.opacity = 0.16 + 0.06 * Math.sin(localProg * Math.PI * 4);
       tr.arrows.forEach(a => {
         const u = (localProg * tr.speed * 1.45 + a.phase) % 1.0;
         const pos = tr.curve.getPointAt(u, _tmpAirPos || new THREE.Vector3());
@@ -421,7 +427,7 @@ function updateArchEffects3D(sceneObj, localProg) {
       u.shaftGroup.position.y = targetBeamH * 0.5 + 0.1;
       u.topRing.position.y = topVisibleY + 0.35;
       u.planeMat.opacity = u.baseOpacity * shimmer;
-      u.poolMat.opacity = 0.24 * shimmer;
+      u.poolMat.opacity = 0;
     });
   }
 
@@ -429,7 +435,7 @@ function updateArchEffects3D(sceneObj, localProg) {
   archEffects3D.plumbingGroup.visible = active.plumbing;
   if (active.plumbing && archEffects3D.plumbingData) {
     const pd = archEffects3D.plumbingData;
-    const dynH = topVisibleY + 0.55;
+    const dynH = Math.min(topVisibleY, pd.baseH + 0.12) - 0.12;
     const sy = dynH / Math.max(1, pd.baseH);
     pd.chaseBox.scale.y = sy;
     pd.chaseBox.position.y = dynH * 0.5;

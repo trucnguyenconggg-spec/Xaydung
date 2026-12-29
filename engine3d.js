@@ -54,7 +54,7 @@ function initHouse3D() {
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     if ('toneMapping' in renderer && THREE.ACESFilmicToneMapping) {
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 0.92;
+      renderer.toneMappingExposure = 1.02;
     }
     if ('outputColorSpace' in renderer && THREE.SRGBColorSpace) {
       renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -95,14 +95,14 @@ function initHouse3D() {
         envScene.add(coolPanel);
         scene.environment = pmrem.fromScene(envScene, 0.04).texture;
       }
-      if ('environmentIntensity' in scene) scene.environmentIntensity = 0.56;
+      if ('environmentIntensity' in scene) scene.environmentIntensity = 0.64;
       pmrem.dispose();
     } catch (e) {}
 
     const camera = new THREE.PerspectiveCamera(35, W / H, 0.1, 160);
 
     // Calibrated Architectural Studio Lighting (-18% exposure/ambient for rich corner & furniture contact shadows)
-    const hemi = new THREE.HemisphereLight(0xf1f5fb, 0x1a2436, 0.66);
+    const hemi = new THREE.HemisphereLight(0xf1f5fb, 0x2a3548, 0.76);
     scene.add(hemi);
 
     const sun = new THREE.DirectionalLight(0xffe8c6, 1.24);
@@ -408,7 +408,8 @@ function addWarmLamp(parent, x, y, z, h = 0.38) {
    DETAILED ROOM BUILDERS (NO STRAY TREES INSIDE STAIRS OR BEDROOMS!)
    ========================================================================== */
 function populateDetailedRoom(parent, key, cx, cz, rw, rd, roomCtx = {}) {
-  const y0 = SLAB_H;
+  // Furniture feet sit ABOVE the floor-finish layer (slab + layerY + floorTop thickness ≈ 0.23) so wood/tile never swallows beds & cabinets
+  const y0 = SLAB_H + 0.06;
   const s = Math.min(rw, rd);
   const isNarrowTownhouse = state.landWidth <= 6.5;
 
@@ -870,6 +871,23 @@ function populateDetailedRoom(parent, key, cx, cz, rw, rd, roomCtx = {}) {
     const ward = makeBox(Math.min(0.40, rw * 0.18), 1.38, rd * 0.58, 0x9aa2ad, { roughness: 0.68, edges: true });
     ward.position.set(cx + rw * 0.34, y0 + 0.69, cz);
     parent.add(ward);
+    // Work desk + chair (every bedroom: bed + wardrobe + desk)
+    const deskW = Math.min(1.05, rw * 0.40), deskD = 0.46;
+    const deskX = cx - rw * 0.24, deskZ = cz + rd * 0.5 - deskD / 2 - 0.12;
+    const deskTop = makeBox(deskW, 0.04, deskD, 0xd6c3a3, { roughness: 0.55, round: 0.01 });
+    deskTop.position.set(deskX, y0 + 0.74, deskZ);
+    parent.add(deskTop);
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => {
+      const leg = makeBox(0.04, 0.72, 0.04, 0x3f3f46, { roughness: 0.5 });
+      leg.position.set(deskX + sx * (deskW / 2 - 0.04), y0 + 0.36, deskZ + sz * (deskD / 2 - 0.04));
+      parent.add(leg);
+    });
+    const chairSeat = makeBox(0.40, 0.06, 0.40, 0x334155, { roughness: 0.8, round: 0.02 });
+    chairSeat.position.set(deskX, y0 + 0.44, deskZ - deskD / 2 - 0.30);
+    parent.add(chairSeat);
+    const chairBack = makeBox(0.40, 0.44, 0.05, 0x334155, { roughness: 0.8, round: 0.02 });
+    chairBack.position.set(deskX, y0 + 0.70, deskZ - deskD / 2 - 0.50);
+    parent.add(chairBack);
   } else if (key === 'wc1' || key === 'wc2') {
     const vanW = rw * 0.44, vanD = Math.min(0.36, rd * 0.26);
     // Warm walnut floating vanity + dark charcoal stone top!
@@ -1182,7 +1200,7 @@ function rebuildParametricHouse() {
       const cz = (nz * houseD - houseD / 2) + rd / 2;
 
       const isOpen = !!cat.open;
-      const layerY = isOpen ? (-0.032 + rIdx * 0.004) : (0.012 + rIdx * 0.007);
+      const layerY = isOpen ? (-0.032 + rIdx * 0.004) : (0.004 + rIdx * 0.002);
 
       const slabH = isOpen ? SLAB_H * 0.72 : SLAB_H;
       const slab = makeBox(rw, slabH, rd, 0x2b3340, { roughness: 0.86, polyOffset: 2 });
@@ -2075,12 +2093,12 @@ function renderHouse3DFrame(sceneObj, sceneIdx, localProg) {
   if (house3D.sun && house3D.hemi) {
     const daySun = new THREE.Color(0xffe6bf), duskSun = new THREE.Color(0xff944d);
     house3D.sun.color.copy(daySun).lerp(duskSun, sunsetT);
-    house3D.sun.intensity = lerp(1.24, 0.56, sunsetT);
+    house3D.sun.intensity = lerp(1.30, 0.56, sunsetT);
     house3D.sun.position.set(lerp(13, 18, sunsetT), lerp(25, 10, sunsetT), lerp(14, 11, sunsetT));
     const daySky = new THREE.Color(0xf1f5fb), duskSky = new THREE.Color(0x4c6094);
     house3D.hemi.color.copy(daySky).lerp(duskSky, sunsetT);
-    house3D.hemi.intensity = lerp(0.66, 0.42, sunsetT);
-    house3D.floorLights.forEach(pl => { pl.intensity = lerp(0.88, 2.35, sunsetT); });
+    house3D.hemi.intensity = lerp(0.76, 0.48, sunsetT);
+    house3D.floorLights.forEach(pl => { pl.intensity = lerp(1.0, 2.35, sunsetT); });
     house3D.windowMeshes.forEach(wm => {
       if (wm && wm.material) {
         wm.material.emissive.setHex(0xffc978);

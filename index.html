@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@500;600;700;800;900&family=Montserrat:wght@700;800;900&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=14.2" />
+  <link rel="stylesheet" href="style.css?v=14.4" />
   <script type="importmap">
   {
     "imports": {
@@ -214,6 +214,25 @@
 
             <textarea id="voiceoverScriptInput" class="voice-textarea" rows="10" placeholder="Dán toàn bộ lời thoại review nhà vào đây...&#10;&#10;Ví dụ: Đất 5x20m xây 3 tầng, sân trước đậu xe 7 chỗ, phòng khách, giếng trời lấy sáng, bếp ăn và sân sau đối lưu gió. Tầng 2 gồm Phòng ngủ 1, Phòng ngủ 2, trục WC thẳng hàng. Tầng 3 phòng thờ, Phòng ngủ 3 và sân phơi. Dự toán 2,1 tỷ (Phần thô 1,1 tỷ, Hoàn thiện 650 triệu, Nội thất 350 triệu). Comment N520 bên dưới..."></textarea>
 
+            <div class="sub-block step1-assets">
+              <div class="field-lbl">📷 Ảnh Hook Mở Đầu <span class="muted">(tùy chọn — nhà hoàn thiện hoặc ảnh lô đất)</span></div>
+              <div class="bp-slot-actions" style="flex-wrap:wrap;gap:6px;">
+                <select id="hookTypeSelect" class="select-sm">
+                  <option value="house">Nhà hoàn thiện</option>
+                  <option value="land">Lô đất trống</option>
+                </select>
+                <label class="btn btn-xs btn-accent" style="cursor:pointer;">Chọn ảnh hook<input type="file" id="step1HookPhotoInput" accept="image/*" style="display:none;" /></label>
+                <button id="step1HookClear" class="btn btn-xs btn-ghost hidden" type="button">✕ Gỡ</button>
+              </div>
+              <div id="step1HookStatus" class="bp-slot-sub">Có ảnh: hiện full 9:16 khoảng 2,7 giây (zoom nhẹ) rồi chuyển mượt sang mô hình 3D.</div>
+              <div class="field-lbl" style="margin-top:10px;">📐 Ảnh Bản Vẽ Mặt Bằng Từng Tầng <span class="muted">(tùy chọn — chọn nhiều ảnh: Tầng 1, Tầng 2, Tầng 3/Tum)</span></div>
+              <div class="bp-slot-actions" style="flex-wrap:wrap;gap:6px;">
+                <label class="btn btn-xs btn-accent" style="cursor:pointer;">Chọn các ảnh mặt bằng<input type="file" id="step1BlueprintInput" accept="image/*" multiple style="display:none;" /></label>
+                <button id="step1BlueprintClear" class="btn btn-xs btn-ghost hidden" type="button">✕ Gỡ</button>
+              </div>
+              <div id="step1BlueprintStatus" class="bp-slot-sub">Có ảnh: AI (Gemini Vision) đọc vị trí phòng, cầu thang, WC, số đo trước khi dựng 3D. Thứ tự chọn = Tầng 1, 2, 3.</div>
+            </div>
+
             <button id="btnAiBuildFromVoice" class="btn btn-hero-ai" type="button">
               ✨ AI Dựng Cảnh 3D Từ Thoại
             </button>
@@ -226,7 +245,7 @@
               <span>🚗 Khớp vật thể &amp; nhãn 100%</span>
               <span>💨 Tự bật gió / nắng / trục WC</span>
               <span>📊 Tự trích bảng dự toán</span>
-              <span>🏷️ Tự gắn [MÃ NHÀ] CTA</span>
+              <span>🏷️ Tự gắn mã nhà CTA</span>
             </div>
           </div>
 
@@ -664,15 +683,16 @@
       console.warn('Một số addon Three.js chưa nạp được, chuyển sang chế độ nhẹ:', err);
     }
     const modules = [
-      'config.js?v=14.3',
-      'textures-procedural.js?v=14.2',
-      'arch-effects3d.js?v=14.2',
-      'engine3d.js?v=14.2',
-      'compositor.js?v=14.2',
-      'audio-sfx.js?v=14.3',
-      'ai-voice-director.js?v=14.3',
-      'ai-exporter.js?v=14.2',
-      'main.js?v=14.2'
+      'config.js?v=14.4',
+      'textures-procedural.js?v=14.4',
+      'arch-effects3d.js?v=14.4',
+      'engine3d.js?v=14.4',
+      'compositor.js?v=14.4',
+      'audio-sfx.js?v=14.4',
+      'layout-engine.js?v=14.4',
+      'ai-voice-director.js?v=14.4',
+      'ai-exporter.js?v=14.4',
+      'main.js?v=14.4'
     ];
     for (const src of modules) {
       await new Promise((resolve, reject) => {

@@ -185,6 +185,11 @@ const ROOM_CATALOG = {
 
 // Normalize abbreviations cleanly while STRICTLY preserving AI/voiceover room labels
 // (e.g., "Phòng ngủ 1/2/3", "Sân đậu xe 7 chỗ", "Sân sau", "Sân phơi", "Giếng trời").
+function getFloorLabel() {
+  const l = String(state.floorLabel || '').trim().toUpperCase();
+  return l || `${state.floors} TẦNG`;
+}
+
 function simplifyRoomName(raw, key, floorNum = 1) {
   const cat = ROOM_CATALOG[key] || ROOM_CATALOG.living;
   let cleaned = String(raw || '').trim()
@@ -223,7 +228,7 @@ function simplifyRoomName(raw, key, floorNum = 1) {
 
 function buildDefaultCtaText(houseCode) {
   const code = String(houseCode || 'N520').trim().toUpperCase().replace(/^\[|\]$/g, '') || 'N520';
-  return `Comment [${code}] bên dưới — Nhận miễn phí Bản vẽ kích thước & List thiết bị hoàn thiện`;
+  return `Comment ${code} bên dưới — Nhận miễn phí Bản vẽ kích thước & List thiết bị hoàn thiện`;
 }
 
 /* ==========================================================================
@@ -479,6 +484,7 @@ const state = {
   tiltShift: false,
   sfxVolume: 0.18, // 18% subtle architectural SFX background level (15-20% range)
   seriesTag: 'NHÀ PHỐ 5×20M • 3 TẦNG HIỆN ĐẠI',
+  floorLabel: '',
   ctaLabel: 'NHẬN MIỄN PHÍ BẢN VẼ & LIST THIẾT BỊ',
   nextTopic: buildDefaultCtaText('N520'),
   scenes: [],

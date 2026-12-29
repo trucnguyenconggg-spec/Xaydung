@@ -171,11 +171,13 @@ function drawLightCoins(c, localProg, alphaMul = 1) {
 function drawHeroPhotoLeadIn(c, th, localProg) {
   const vid = state.introVideoEl;
   const hasVid = vid && vid.readyState >= 2 && vid.videoWidth > 0;
-  const heroImg = state.introHouseImg || state.finalHouseImg;
+  const heroImg = state.introHouseImg || state.landPhotoImg || state.finalHouseImg;
   if (!hasVid && !heroImg) return false;
 
-  const holdEnd = 0.46;
-  const fadeDur = 0.16;
+  // Giữ ảnh ~2.7s (theo thời lượng cảnh), rồi crossfade 0.8s sang 3D
+  const _dur = Math.max(3.2, window.__heroSceneDur || 5);
+  const holdEnd = clamp(2.7 / _dur, 0.3, 0.7);
+  const fadeDur = clamp(0.8 / _dur, 0.1, 0.25);
   if (localProg >= holdEnd + fadeDur) return false;
 
   const fadeOut = localProg <= holdEnd ? 0 : easeInOutCubic((localProg - holdEnd) / fadeDur);
@@ -1333,7 +1335,7 @@ function drawCtaCard(c, th, localProg, localT = 0.5) {
   c.textBaseline = 'top';
   c.fillText(headerLabel.toUpperCase(), SAFE.cx, y + 20, SAFE.width - 44);
 
-  const codeBadgeTxt = `MÃ NHÀ: [${code}]`;
+  const codeBadgeTxt = `MÃ NHÀ: ${code}`;
   c.font = `900 28px ${FONT_HERO_NUM}`;
   const cbw = Math.min(SAFE.width - 80, c.measureText(codeBadgeTxt).width + 52);
   const cbh = 46;
@@ -1452,6 +1454,7 @@ function renderSceneToCanvas(targetCtx, sceneObj, sceneIdx, localProg, localT = 
   }
 
   // 3. Hook Overlays
+  window.__heroSceneDur = sceneObj.duration || 5;
   if (layout === 'hero_photo_hook') {
     drawHeroPhotoLeadIn(c, th, localProg);
   } else if (layout === 'budget_hook') {
@@ -1459,7 +1462,6 @@ function renderSceneToCanvas(targetCtx, sceneObj, sceneIdx, localProg, localT = 
     drawLightCoins(c, localProg, 1 - clamp((localProg - 0.65) / 0.30, 0, 1));
   } else if (layout === 'size_challenge_hook') {
     drawHeroPhotoLeadIn(c, th, localProg);
-    drawSizeChallengeOverlay(c, th, localProg);
   } else if (layout === 'compare_split_hook') {
     drawCompareSplitHook(c, th, localProg);
   }
@@ -1509,13 +1511,10 @@ function renderSceneToCanvas(targetCtx, sceneObj, sceneIdx, localProg, localT = 
     drawExplodedFloorTags(c, th, localProg);
     drawSpecsRow(c, th, sceneObj.specs, localProg, SAFE.bottom - 18, localT);
   } else if (layout === 'ending_assemble') {
-    if (sceneObj.stamp) drawRedStamp(c, th, sceneObj.stamp, localProg, SAFE.right - 185, 920);
     drawSpecsRow(c, th, sceneObj.specs, localProg, SAFE.bottom - 18, localT);
   } else if (layout === 'ending_cost_hero') {
-    if (sceneObj.stamp) drawRedStamp(c, th, sceneObj.stamp, localProg, SAFE.right - 185, 560);
     drawCostBreakdownBars(c, th, sceneObj.specs, localProg, localT);
   } else if (layout === 'price_cta' || layout === 'final_house_reveal') {
-    if (sceneObj.stamp) drawRedStamp(c, th, sceneObj.stamp, localProg, SAFE.right - 185, 555);
     drawCtaCard(c, th, localProg, localT);
   } else {
     if (sceneObj.stamp && isHook && layout !== 'size_challenge_hook' && layout !== 'compare_split_hook') {
