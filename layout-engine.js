@@ -31,8 +31,14 @@ const ROOM_DEPTH_RULES = {
   terrace:  { min: 2.0, w: 2.0 }
 };
 
-function layoutRuleFor(key) {
-  return ROOM_DEPTH_RULES[key] || { min: 2.6, w: 2.0 };
+function layoutRuleFor(key, landW) {
+  const r = ROOM_DEPTH_RULES[key] || { min: 2.6, w: 2.0 };
+  // WC thực tế ≤ ~7m² khi đứng một mình: chiều sâu = 7 / bề ngang (kẹp 1.8–2.4m)
+  if (/^wc/.test(key) && landW) {
+    const d = Math.min(2.4, Math.max(1.8, 7.0 / landW));
+    return { min: d, w: r.w, fixed: d };
+  }
+  return r;
 }
 
 // Gom hàng: cầu thang/giếng trời đi chung hàng với WC liền kề để không lãng phí chiều sâu.
@@ -76,7 +82,7 @@ function computeDeterministicFloorLayout(orderedRooms, landW, landD) {
   const info = rows.map(row => {
     let minD = 0, fixed = 0, wt = 0;
     row.forEach(cell => {
-      const r = layoutRuleFor(cell.room.key);
+      const r = layoutRuleFor(cell.room.key, W);
       minD = Math.max(minD, r.min);
       if (r.fixed) fixed = Math.max(fixed, r.fixed);
       wt = Math.max(wt, r.w);
@@ -176,6 +182,9 @@ function enforceOneScenePerRoom(scenes, floorLayouts, voiceText) {
       const kk = String(k);
       if (keys.has(kk) && !claimed.has(kk) && !seen.includes(kk)) { seen.push(kk); claimed.add(kk); }
     });
+    const vc = String(sc.voice || '');
+    const posOf = k => { const pt = ROOM_VOICE_PATTERNS[k] || (k === 'wc2' ? ROOM_VOICE_PATTERNS.wc1 : null); const m = pt ? vc.match(pt) : null; return m ? m.index : 1e6; };
+    seen.sort((a, b) => posOf(a) - posOf(b));
     sc.tourStops = seen;
   });
   const voice = String(voiceText || '');
@@ -187,6 +196,7 @@ function enforceOneScenePerRoom(scenes, floorLayouts, voiceText) {
       if (!cand.length) return;
       const best = cand.find(s => pat.test(String(s.voice || ''))) || cand[cand.length - 1];
       best.tourStops = (best.tourStops || []).concat(r.key);
+      { const vc2 = String(best.voice || ''); const pos2 = k => { const pt = ROOM_VOICE_PATTERNS[k]; const m = pt ? vc2.match(pt) : null; return m ? m.index : 1e6; }; best.tourStops.sort((a, b) => pos2(a) - pos2(b)); }
       claimed.add(r.key);
     });
   });

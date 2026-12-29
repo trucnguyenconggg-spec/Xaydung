@@ -1588,8 +1588,8 @@ function extractSpokenRoomStops(sceneObj, floorNum) {
   hits.sort((a, b) => a.idx - b.idx);
 
   let stops = hits.map(h => h.rm);
-  if (stops.length > 4) stops = stops.filter(r => r.key !== 'stairs');
-  stops = stops.slice(0, 5);
+  if (stops.length > 5) stops = stops.filter(r => r.key !== 'stairs');
+  stops = stops.slice(0, 6);
 
   if (stops.length) return stops;
 
@@ -1598,6 +1598,30 @@ function extractSpokenRoomStops(sceneObj, floorNum) {
     if (tRm) return [tRm];
   }
   return avail.slice(0, 2);
+}
+
+// Mốc bắt đầu (0..1 của phần tour) cho từng điểm dừng: 50% theo vị trí nhắc trong thoại + 50% chia đều
+function computeStopBoundaries(sc, stops, floorNum) {
+  const n = stops.length;
+  const out = [0];
+  if (n <= 1) return out;
+  const voice = String(sc.voice || '');
+  const L = Math.max(1, voice.length);
+  const pos = stops.map((rm, i) => {
+    const pat = (typeof ROOM_VOICE_PATTERNS !== 'undefined') ? ROOM_VOICE_PATTERNS[rm.key] : null;
+    const m = pat ? voice.match(pat) : null;
+    return m ? clamp(m.index / L, 0, 0.98) : i / n;
+  });
+  for (let i = 1; i < n; i++) {
+    const even = i / n;
+    let b = 0.5 * pos[i] + 0.5 * even;
+    b = Math.max(b, out[i - 1] + 0.7 / n * 0.5); // mỗi điểm dừng tối thiểu ~35% phần chia đều
+    out.push(b);
+  }
+  // nén lại nếu vượt 1 để vẫn đủ chỗ cho điểm cuối
+  for (let i = n - 1; i >= 1; i--) out[i] = Math.min(out[i], 1 - (n - i) * 0.35 / n);
+  for (let i = 1; i < n; i++) out[i] = Math.max(out[i], out[i - 1] + 0.01);
+  return out;
 }
 
 function evaluateFloorTourPoseAndActiveRoom(sceneIdx, localProg) {
@@ -1696,33 +1720,41 @@ function evaluateFloorTourPoseAndActiveRoom(sceneIdx, localProg) {
   }
 
   const tourP = clamp((localProg - introFrac) / Math.max(0.01, 1 - introFrac), 0, 1);
-  const segLen = 1 / stops.length;
-  const segIdx = clamp(Math.floor(tourP / segLen), 0, stops.length - 1);
-  const segLocal = clamp((tourP - segIdx * segLen) / segLen, 0, 1);
+  // Mốc dừng từng phòng bám theo vị trí nhắc tên trong lời thoại (pha trộn với chia đều để luôn đủ điểm dừng)
+  const bnd = computeStopBoundaries(sc, stops, targetFloor);
+  let segIdx = 0;
+  for (let i = 0; i < stops.length; i++) if (tourP >= bnd[i] - 1e-6) segIdx = i;
+  const segStart = bnd[segIdx];
+  const segEnd = segIdx < stops.length - 1 ? bnd[segIdx + 1] : 1;
+  const segLocal = clamp((tourP - segStart) / Math.max(0.001, segEnd - segStart), 0, 1);
+
+  const sceneDur = Math.max(1.5, Number(sc.duration) || 5.0);
+  const segDurSec = Math.max(0.4, sceneDur * (1 - introFrac) * (segEnd - segStart));
+  const segLocalSec = segLocal * segDurSec;
 
   const fromPose = segIdx === 0 ? startPose : stopPoseFor(stops[segIdx - 1], segIdx - 1);
   const toPose = stopPoseFor(stops[segIdx], segIdx);
-  const glideT = speedRamp(clamp(segLocal / 0.38, 0, 1));
-  const holdDrift = segLocal > 0.38 ? ((segLocal - 0.38) / 0.62) : 0;
+  // Snappy pacing: lia nhanh ~0.4s (expo ease-out) rồi giữ micro-orbit rất chậm 1–2°
+  const glideDur = Math.min(0.4, segDurSec * 0.5);
+  const glideT = easeOutExpo(clamp(segLocalSec / glideDur, 0, 1));
+  const holdSec = Math.max(0, segLocalSec - glideDur);
+  const holdDrift = clamp(holdSec / Math.max(0.3, segDurSec - glideDur), 0, 1);
 
   const inv = 1 - glideT;
   const midX = (fromPose.lookX + toPose.lookX) * 0.5 + (camMode === 'front_to_back' ? 0 : 0.25);
   const midZ = (fromPose.lookZ + toPose.lookZ) * 0.5;
 
-  const azimDrift = camMode === 'orbit_180' ? 0.18 : (camMode === 'orbit_arc' ? 0.11 : 0.05);
+  const azimDrift = camMode === 'orbit_180' ? 0.12 : 0.03; // ≈1.7° micro-orbit
   const pose = {
     lookX: inv * inv * fromPose.lookX + 2 * inv * glideT * midX + glideT * glideT * toPose.lookX,
     lookY: lerp(fromPose.lookY, toPose.lookY, glideT),
     lookZ: inv * inv * fromPose.lookZ + 2 * inv * glideT * midZ + glideT * glideT * toPose.lookZ,
     azim: lerp(fromPose.azim, toPose.azim, glideT) + holdDrift * azimDrift,
-    elev: lerp(fromPose.elev, toPose.elev, glideT) - holdDrift * 0.032 + Math.sin(segLocal * Math.PI) * 0.015,
-    dist: lerp(fromPose.dist, toPose.dist, glideT) - holdDrift * 0.72
+    elev: lerp(fromPose.elev, toPose.elev, glideT) - holdDrift * 0.012,
+    dist: lerp(fromPose.dist, toPose.dist, glideT) - holdDrift * 0.30
   };
 
   // Crisp 0.2s real-time fade-in for room label & radar, holding bright at 1.0 all segment long!
-  const sceneDur = Math.max(1.5, Number(sc.duration) || 5.0);
-  const segDurSec = Math.max(0.4, (sceneDur * (1 - introFrac)) / stops.length);
-  const segLocalSec = segLocal * segDurSec;
   const radarIn = easeOutCubic(clamp(segLocalSec / 0.20, 0, 1));
   const radarOut = (segIdx < stops.length - 1) ? clamp((segDurSec - segLocalSec) / 0.12, 0, 1) : 1.0;
 
@@ -1844,6 +1876,28 @@ function getChainedCameraPoseAndRoom(sceneIdx, localProg) {
 
 // Helper to smoothly dim or illuminate meshes using their cached original color
 let _tmpBrightnessColor = null;
+// Làm mờ sạch cả nhóm (tầng/mái) mà không động vào vật liệu dùng chung; khôi phục khi alpha = 1
+function setGroupFade(group, alpha) {
+  if (!group) return;
+  const a = clamp(alpha, 0, 1);
+  if (group.userData.fadeApplied === a) return;
+  group.userData.fadeApplied = a;
+  group.traverse(o => {
+    if (o.isLineSegments || o.isLine) { o.visible = a > 0.85; return; }
+    if (!o.isMesh || !o.material) return;
+    const m = o.material;
+    if (Array.isArray(m)) return;
+    if (o.userData.fadeOrig === undefined) o.userData.fadeOrig = { t: m.transparent, o: m.opacity, d: m.depthWrite };
+    const prevT = m.transparent;
+    if (a >= 0.999) {
+      m.transparent = o.userData.fadeOrig.t; m.opacity = o.userData.fadeOrig.o; m.depthWrite = o.userData.fadeOrig.d;
+    } else {
+      m.transparent = true; m.opacity = o.userData.fadeOrig.o * a; m.depthWrite = false;
+    }
+    if (m.transparent !== prevT) m.needsUpdate = true;
+  });
+}
+
 function setMeshBrightness(mesh, factor) {
   if (!mesh || !mesh.material || !mesh.material.color || mesh.userData.origHex === undefined) return;
   if (!_tmpBrightnessColor) _tmpBrightnessColor = new THREE.Color();
@@ -1870,6 +1924,82 @@ async function preloadCustomGlbModel(key, url) {
   });
 }
 
+/* ==========================================================================
+   CAD DIMENSION LINES (dài × rộng) cho phòng đang focus — phong cách bản vẽ kiến trúc
+   ========================================================================== */
+const cadDim = { group: null, parts: null, texCache: {} };
+
+function getDimLabelTexture(txt) {
+  if (cadDim.texCache[txt]) return cadDim.texCache[txt];
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 80;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(15, 23, 42, 0.78)';
+  g.beginPath(); g.roundRect ? g.roundRect(6, 10, 244, 60, 14) : g.rect(6, 10, 244, 60); g.fill();
+  g.strokeStyle = 'rgba(245, 196, 81, 0.9)'; g.lineWidth = 2; g.stroke();
+  g.fillStyle = '#F5C451';
+  g.font = '800 38px "Montserrat", "Be Vietnam Pro", sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(txt, 128, 41);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cadDim.texCache[txt] = tex;
+  return tex;
+}
+
+function ensureCadDimObjects() {
+  if (cadDim.group && cadDim.group.parent === house3D.root) return;
+  if (cadDim.group && cadDim.group.parent) cadDim.group.parent.remove(cadDim.group);
+  const g = new THREE.Group();
+  g.name = 'CadDimensions';
+  const lineMat = new THREE.MeshBasicMaterial({ color: 0xf5c451, transparent: true, opacity: 0, depthTest: false, depthWrite: false });
+  const mk = () => { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 0.012, 0.012), lineMat); m.renderOrder = 30; g.add(m); return m; };
+  const mkTick = () => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.012, 0.22), lineMat); m.renderOrder = 30; g.add(m); return m; };
+  const mkSprite = () => {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, opacity: 0, depthTest: false, depthWrite: false }));
+    sp.renderOrder = 31; sp.scale.set(1.15, 0.36, 1); g.add(sp); return sp;
+  };
+  cadDim.parts = {
+    lineMat,
+    wLine: mk(), wT1: mkTick(), wT2: mkTick(), wLbl: mkSprite(),
+    dLine: mk(), dT1: mkTick(), dT2: mkTick(), dLbl: mkSprite()
+  };
+  g.visible = false;
+  house3D.root.add(g);
+  cadDim.group = g;
+}
+
+function updateFocusDimensions(activeRoom, floorNum, alpha) {
+  if (!state.threeReady || !house3D.root) return;
+  ensureCadDimObjects();
+  const g = cadDim.group, P = cadDim.parts;
+  if (!activeRoom || alpha < 0.03 || ((ROOM_CATALOG[activeRoom.key] || {}).open && activeRoom.key !== 'parking')) {
+    g.visible = false; return;
+  }
+  g.visible = true;
+  const fg = house3D.floorGroups[floorNum - 1];
+  const y = (fg ? fg.group.position.y : (floorNum - 1) * FLOOR_H) + SLAB_H + 0.34;
+  const rw = activeRoom.w, rd = activeRoom.d;
+  const off = 0.34;
+  // Đường kích thước chiều ngang (dọc mép trước) và chiều sâu (dọc mép phải)
+  const zF = activeRoom.cz + rd / 2 + off;
+  const xR = activeRoom.cx + rw / 2 + off;
+  P.wLine.scale.x = rw; P.wLine.position.set(activeRoom.cx, y, zF);
+  P.wT1.position.set(activeRoom.cx - rw / 2, y, zF); P.wT2.position.set(activeRoom.cx + rw / 2, y, zF);
+  P.dLine.scale.x = rd; P.dLine.rotation.y = Math.PI / 2; P.dLine.position.set(xR, y, activeRoom.cz);
+  P.dT1.position.set(xR, y, activeRoom.cz - rd / 2); P.dT2.position.set(xR, y, activeRoom.cz + rd / 2);
+  P.dT1.rotation.y = P.dT2.rotation.y = Math.PI / 2;
+  const realW = (rw / Math.max(0.1, house3D.worldW)) * state.landWidth;
+  const realD = (rd / Math.max(0.1, house3D.worldD)) * state.landDepth;
+  const wTxt = `${realW.toFixed(1)}m`, dTxt = `${realD.toFixed(1)}m`;
+  P.wLbl.material.map = getDimLabelTexture(wTxt); P.wLbl.material.needsUpdate = true;
+  P.dLbl.material.map = getDimLabelTexture(dTxt); P.dLbl.material.needsUpdate = true;
+  P.wLbl.position.set(activeRoom.cx, y + 0.22, zF + 0.05);
+  P.dLbl.position.set(xR + 0.05, y + 0.22, activeRoom.cz);
+  P.lineMat.opacity = 0.85 * alpha;
+  P.wLbl.material.opacity = alpha; P.dLbl.material.opacity = alpha;
+}
+
 function renderHouse3DFrame(sceneObj, sceneIdx, localProg) {
   if (!state.threeReady) return null;
   const nFloors = house3D.floorGroups.length;
@@ -1888,29 +2018,37 @@ function renderHouse3DFrame(sceneObj, sceneIdx, localProg) {
     });
   });
 
+  if (!isHookLayout(layout)) {
+    house3D.floorGroups.forEach(fg => setGroupFade(fg.group, 1));
+    setGroupFade(house3D.roofGroup, 1);
+  }
   let roofVis = false;
   let roofY = nFloors * FLOOR_H;
   let activeFloorForLabels = -1;
 
   if (isHookLayout(layout)) {
-    // Even architectural floor separation (Floor 1 <-> Floor 2 <-> Roof lift with uniform spacing!)
+    // "Exploded Floor Lift": ảnh Hook -> mô hình tường đặc -> nhấc các tầng trên bay lên cao, mờ dần để lộ tầng trệt
     const liftP = easeInOutCubic(clamp((localProg - 0.56) / 0.40, 0, 1));
-    const liftStep = 3.2;
+    const liftStep = 3.6;
+    const fadeA = 1 - clamp((liftP - 0.20) / 0.70, 0, 1);
     house3D.floorGroups.forEach((fg, idx) => {
       if (idx === 0) {
         fg.group.visible = true;
         fg.group.position.y = 0;
         fg.wallGroup.scale.y = lerp(0.96, cutScale, liftP);
         fg.furnGroup.scale.setScalar(1);
+        setGroupFade(fg.group, 1);
       } else {
-        fg.group.visible = liftP < 0.88;
-        fg.group.position.y = idx * FLOOR_H + liftP * idx * liftStep;
+        fg.group.visible = fadeA > 0.02;
+        fg.group.position.y = idx * FLOOR_H + liftP * (idx * liftStep + 0.8);
         fg.wallGroup.scale.y = 0.96;
         fg.furnGroup.scale.setScalar(1);
+        setGroupFade(fg.group, fadeA);
       }
     });
-    roofVis = liftP < 0.84;
-    roofY = nFloors * FLOOR_H + liftP * nFloors * liftStep;
+    roofVis = fadeA > 0.02;
+    roofY = nFloors * FLOOR_H + liftP * (nFloors * liftStep + 0.8);
+    setGroupFade(house3D.roofGroup, fadeA);
   } else if (layout === 'build_floor1') {
     const wallP = easeOutCubic(clamp(0.45 + localProg * 0.85, 0.45, 1));
     const furnP = easeOutBack(clamp(0.35 + localProg * 1.05, 0.35, 1));
@@ -2051,12 +2189,12 @@ function renderHouse3DFrame(sceneObj, sceneIdx, localProg) {
           if (rm.dimTargets) rm.dimTargets.forEach(m => setMeshBrightness(m, 0.40));
         });
       } else if (fNum === activeFloorForLabels && state.radarSpotlight && activeRoom && radarAlpha > 0.02) {
-        const dimFactor = lerp(1.0, 0.48, radarAlpha);
-        const wallDim = lerp(1.0, 0.66, radarAlpha);
+        const dimFactor = lerp(1.0, 0.75, radarAlpha);
+        const wallDim = lerp(1.0, 0.88, radarAlpha);
         fg.wallGroup.traverse(o => { if (o.isMesh && !o.userData.isWallCap) setMeshBrightness(o, wallDim); });
         Object.values(fg.roomsMeta).forEach(rm => {
           const isMe = rm === activeRoom;
-          const b = isMe ? lerp(1.0, 1.08, radarAlpha) : dimFactor;
+          const b = isMe ? 1.0 : dimFactor;
           if (rm.dimTargets) rm.dimTargets.forEach(m => setMeshBrightness(m, b));
           if (rm.padMesh) {
             rm.padMesh.material.opacity = isMe ? (0.14 + 0.08 * Math.sin(localProg * Math.PI * 6)) * radarAlpha : 0;
@@ -2068,6 +2206,8 @@ function renderHouse3DFrame(sceneObj, sceneIdx, localProg) {
       }
     });
   }
+
+  updateFocusDimensions((state.radarSpotlight !== false && activeFloorForLabels >= 1) ? activeRoom : null, activeFloorForLabels, radarAlpha);
 
   // Position 3D Radar Light directly over the active room (calibrated so room glows without blowing out)
   if (house3D.radarLight) {
@@ -2112,18 +2252,6 @@ function renderHouse3DFrame(sceneObj, sceneIdx, localProg) {
   const activeArchFx = (typeof updateArchEffects3D === 'function')
     ? updateArchEffects3D(sceneObj, localProg)
     : { airflow: false, sunbeams: false, plumbing: false };
-
-  // Hook Wireframe Blueprint Scan Morph (Hero Photo -> Glowing Wireframe -> Solid 3D!)
-  const wirePulse = isHookLayout(layout)
-    ? Math.sin(clamp((localProg - 0.44) / 0.24, 0, 1) * Math.PI)
-    : 0;
-  house3D.floorGroups.forEach(fg => {
-    fg.wallGroup.traverse(o => {
-      if (o.isMesh && o.material && !o.userData.isWindowGlass) {
-        o.material.wireframe = wirePulse > 0.52;
-      }
-    });
-  });
 
   house3D.camera.position.set(camX, camY, camZ);
   house3D.camera.lookAt(lookX, lookY, lookZ);

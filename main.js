@@ -9,7 +9,7 @@ function syncMetadataToDimensions() {
   if (!state.houseCode || /^N\d+$/.test(state.houseCode)) {
     state.houseCode = `N${Math.round(state.landWidth)}${Math.round(state.landDepth)}`;
   }
-  if (!state.nextTopic || /Comment \[.*\] bên dưới/i.test(state.nextTopic) || /zalo/i.test(state.nextTopic)) {
+  if (!state.nextTopic || /^Comment\s+\S+ bên dưới/i.test(state.nextTopic) || /zalo/i.test(state.nextTopic)) {
     state.nextTopic = buildDefaultCtaText(state.houseCode);
   }
   const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
@@ -236,7 +236,7 @@ function normalizeScene(raw, idx, total) {
 
 function recalcTimeline() {
   let tot = 0;
-  state.scenes.forEach(s => { tot += Math.max(1.5, Number(s.duration) || 5.0); });
+  state.scenes.forEach(s => { tot += Math.max(0.4, Number(s.duration) || 5.0); });
   state.totalDuration = Math.max(1.5, tot);
   if (dom.sceneCountBadge) dom.sceneCountBadge.textContent = `${state.scenes.length} cảnh`;
   if (dom.durationWarnBadge) dom.durationWarnBadge.textContent = `${state.totalDuration.toFixed(1)}s`;
@@ -279,7 +279,7 @@ function applyScriptFromBox() {
 
 function getSceneStartTime(idx) {
   let acc = 0;
-  for (let i = 0; i < idx && i < state.scenes.length; i++) acc += Math.max(1.5, Number(state.scenes[i].duration) || 5.0);
+  for (let i = 0; i < idx && i < state.scenes.length; i++) acc += Math.max(0.4, Number(state.scenes[i].duration) || 5.0);
   return acc;
 }
 
@@ -322,6 +322,10 @@ function renderSceneEditorList() {
         <select class="sc-layout">${layoutOpts}</select>
         <select class="sc-camera">${camOpts}</select>
         <input type="number" class="sc-dur" step="0.1" min="2.0" max="18" value="${sc.duration}" title="Thời lượng (giây)" />
+      </div>
+      <div class="scene-item-grid" style="margin-bottom:6px;align-items:center;">
+        <label class="field-lbl" style="margin:0;font-size:11.5px;">⏱ Giây bắt đầu (s) — chỉnh vi sai ±5s</label>
+        <input type="number" class="sc-start" step="0.1" min="0" value="${getSceneStartTime(idx).toFixed(1)}" ${idx === 0 ? 'disabled' : ''} title="Giây bắt đầu của cảnh (kéo lệch tối đa ±5s, tổng thời lượng giữ nguyên)" />
       </div>
       <div class="scene-item-grid">
         <select class="sc-floor">
@@ -382,6 +386,22 @@ function renderSceneEditorList() {
     bindVal('.sc-trans', v => { sc.transition = v; });
     bindVal('.sc-sfx', v => { sc.sfx = v; });
     bindVal('.sc-dur', v => { sc.duration = clamp(parseFloat(v) || 5.0, 2.0, 18.0); });
+    const startEl = item.querySelector('.sc-start');
+    if (startEl && idx > 0) {
+      startEl.addEventListener('change', e => {
+        const prev = state.scenes[idx - 1];
+        const cur0 = getSceneStartTime(idx);
+        let want = clamp(parseFloat(e.target.value) || cur0, cur0 - 5, cur0 + 5);
+        let delta = want - cur0;
+        // giữ tổng thời lượng: dịch ranh giới giữa cảnh trước và cảnh này
+        delta = clamp(delta, 1.5 - prev.duration, sc.duration - 1.5);
+        prev.duration = Math.round((prev.duration + delta) * 100) / 100;
+        sc.duration = Math.round((sc.duration - delta) * 100) / 100;
+        recalcTimeline();
+        renderSceneEditorList();
+        renderFrameAtTime(state.currentTime);
+      });
+    }
     bindVal('.sc-title', v => { sc.title = v; });
     bindVal('.sc-sub', v => { sc.subtitle = v; });
     bindVal('.sc-hl', v => { sc.highlight = v; });
@@ -417,6 +437,7 @@ function stopPlayback() {
   state.isPlaying = false;
   state.singleSceneIdx = -1;
   state.lastActiveRoomKey = '';
+  state.playStartCtx = null;
   if (state.audioSource) { try { state.audioSource.stop(); } catch (e) {} state.audioSource = null; }
   stopLiveBgm();
   if (dom.btnPlayPause) dom.btnPlayPause.textContent = '▶ Phát hết';
@@ -445,7 +466,11 @@ function startPlayback(singleIdx = -1) {
       src.connect(ac.destination);
       const audOffset = startOffset * spd;
       const maxAud = getEffectiveAudioSec();
-      if (audOffset < maxAud) { src.start(0, audOffset, Math.max(0.1, maxAud - audOffset)); state.audioSource = src; }
+      if (audOffset < maxAud) {
+        src.start(0, audOffset, Math.max(0.1, maxAud - audOffset));
+        state.audioSource = src;
+        state.playStartCtx = ac.currentTime; // đồng hồ audio thực: camera/phụ đề/nhãn bám theo đây
+      }
     }
   }
   startLiveBgm(startOffset);
@@ -453,7 +478,12 @@ function startPlayback(singleIdx = -1) {
 
 function animationLoop() {
   if (state.isPlaying && !state.isExporting) {
-    const elapsed = (performance.now() - state.playStartWall) / 1000;
+    let elapsed = (performance.now() - state.playStartWall) / 1000;
+    if (state.audioSource && state.audioCtx && state.playStartCtx !== null && state.playStartCtx !== undefined) {
+      // Bám tuyệt đối audio.currentTime thực (trừ độ trễ đầu ra), không cộng dồn lệch giữa các cảnh
+      const lat = (state.audioCtx.outputLatency || state.audioCtx.baseLatency || 0);
+      elapsed = Math.max(0, state.audioCtx.currentTime - state.playStartCtx - lat);
+    }
     const t = state.playStartOffset + elapsed;
     const limit = state.singleSceneIdx >= 0
       ? getSceneStartTime(state.singleSceneIdx) + (state.scenes[state.singleSceneIdx].duration || 5)
@@ -606,7 +636,7 @@ function tryRestoreAutosave() {
     if (data.floors) state.floors = clamp(parseInt(data.floors, 10), 1, 3);
     if (data.roofStyle) state.roofStyle = data.roofStyle;
     if (data.archStyle) state.archStyle = data.archStyle;
-    if (data.houseCode) state.houseCode = String(data.houseCode).trim().toUpperCase();
+    if (data.houseCode) state.houseCode = String(data.houseCode).trim();
     if (typeof data.voiceoverText === 'string') state.voiceoverText = data.voiceoverText;
     if (data.geminiModel && (!GEMINI_MODEL_FALLBACKS || GEMINI_MODEL_FALLBACKS.includes(data.geminiModel))) {
       state.geminiModel = data.geminiModel;
@@ -1250,7 +1280,7 @@ function bootApp() {
   safeOn('btnAutoGenerateScenes', 'click', autoGenerateScenesFromCurrentHouse);
 
   safeOn('houseCodeInput', 'input', e => {
-    const code = e.target.value.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 14) || 'N520';
+    const code = e.target.value.trim().replace(/[^A-Za-z0-9-]/g, '').slice(0, 14) || 'N520';
     state.houseCode = code;
     if (/Comment \[.*\] bên dưới/i.test(state.nextTopic || '')) {
       state.nextTopic = buildDefaultCtaText(code);

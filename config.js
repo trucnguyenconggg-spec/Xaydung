@@ -227,7 +227,7 @@ function simplifyRoomName(raw, key, floorNum = 1) {
 }
 
 function buildDefaultCtaText(houseCode) {
-  const code = String(houseCode || 'N520').trim().toUpperCase().replace(/^\[|\]$/g, '') || 'N520';
+  const code = String(houseCode || 'N520').trim().replace(/[\[\]]/g, '') || 'N520';
   return `Comment ${code} bên dưới — Nhận miễn phí Bản vẽ kích thước & List thiết bị hoàn thiện`;
 }
 
@@ -495,6 +495,7 @@ const state = {
   isScrubbing: false,
   isExporting: false,
   playStartWall: 0,
+  playStartCtx: null,
   playStartOffset: 0,
   singleSceneIdx: -1,
   lastTransitionIdx: -1,

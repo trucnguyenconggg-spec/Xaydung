@@ -224,6 +224,8 @@ QUY TẮC CỐT LÕI — BẮT BUỘC TUÂN THỦ 100%:
    - Đánh số "Phòng ngủ 1", "Phòng ngủ 2", "Phòng ngủ 3", "Phòng ngủ Master" CHÍNH XÁC 100% theo đúng thứ tự xuất hiện trong lời thoại (dùng các key: "bedroom1", "bedroom2", "bedroom3", "master").
    - Mỗi tầng trong "floorLayouts" CHỈ là DANH SÁCH PHÒNG theo thứ tự từ MẶT TIỀN (phía trước) → PHÍA SAU nhà, mỗi phần tử chỉ có { "key", "label" }. TUYỆT ĐỐI KHÔNG tự bịa tọa độ x/z/w/d hay diện tích từng phòng — phần mềm sẽ tự chia mặt bằng sao cho tổng diện tích các phòng đúng bằng (rộng × sâu) của tầng. Mỗi phòng chỉ xuất hiện 1 lần; số lượng phòng trên mỗi tầng phải thực tế với bề rộng đất (đất hẹp 4m thì không quá 5 phòng/tầng).
    - Chỉ đưa vào các thông số được lời thoại nói rõ (ví dụ sân trước, sân sau, số phòng ngủ); không tự thêm phòng không được nhắc.
+   - Nếu thoại có "tum": "floors" = số tầng + 1 (tum là tầng trên cùng, có floorLayouts riêng gồm Sân thượng/Phòng thờ/Phòng ngủ/Sân phơi... đúng theo thoại).
+   - "houseCode": chép ĐÚNG NGUYÊN VĂN mã sau từ "Comment" trong lời thoại (ví dụ "Comment 5x15" -> "5x15"), KHÔNG tự đổi sang dạng N515, KHÔNG thêm dấu ngoặc [].
    - "floorLabel": ghi đúng số tầng theo lời thoại, ví dụ "2 TẦNG 1 TUM"; "floors" là số tầng xây dựng thực (không đếm tum/sân thượng thành 1 tầng thứ 3 nếu thoại nói "tum"). TUYỆT ĐỐI KHÔNG tự đổi "2 tầng" thành "3 tầng".
    - Các key phòng hợp lệ DUY NHẤT: "parking", "koi_pond", "garden", "lobby", "living", "stairs", "atrium", "kitchen", "backyard", "master", "bedroom1", "bedroom2", "bedroom3", "wc1", "wc2", "lounge", "common", "laundry", "terrace".
 
@@ -404,7 +406,7 @@ function applyAiVoice3DResult(parsed, originalVoiceover) {
   // 1. House dimensions, floors, roof & parkingMode
   const lw = clamp(Number(house.landWidth) || state.landWidth || 5, 3.5, 25);
   const ld = clamp(Number(house.landDepth) || state.landDepth || 20, 6, 35);
-  const fl = clamp(parseInt(house.floors, 10) || state.floors || 2, 1, 3);
+  let fl = clamp(parseInt(house.floors, 10) || state.floors || 2, 1, 3);
   const validRoofs = ['flat', 'shed_wood', 'japanese', 'thai', 'terrace'];
   const roofStyle = validRoofs.includes(house.roofStyle) ? house.roofStyle : 'flat';
 
@@ -420,6 +422,7 @@ function applyAiVoice3DResult(parsed, originalVoiceover) {
   const numMap = { 'một': 1, 'hai': 2, 'ba': 3, 'bốn': 4 };
   if (mFl) {
     const n = numMap[mFl[1]] || parseInt(mFl[1], 10) || fl;
+    if (mFl[3] && fl <= n) fl = clamp(n + 1, 1, 3); // tầng tum/lửng là tầng trên cùng có đủ phòng để camera dừng
     state.floorLabel = `${n} TẦNG` + (mFl[3] ? ` ${mFl[2] ? (numMap[mFl[2]] || mFl[2]) : 1} ${mFl[3].toUpperCase()}` : '');
   } else {
     state.floorLabel = String(house.floorLabel || '').replace(/zalo\s*:?/gi, '').trim().toUpperCase().slice(0, 24);
@@ -431,13 +434,15 @@ function applyAiVoice3DResult(parsed, originalVoiceover) {
   state.parkingMode = parkingMode;
 
   // 2. House Code & CTA (ZERO "ZALO:"!)
-  const rawCode = (parsed.cta && parsed.cta.houseCode) || house.houseCode || `N${Math.round(lw)}${Math.round(ld)}`;
-  const houseCode = String(rawCode).trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 12) || `N${Math.round(lw)}${Math.round(ld)}`;
+  // Mã Comment lấy ĐÚNG 100% từ lời thoại (giữ nguyên chữ hoa/thường), chỉ khi thoại không có mới dùng mã AI/tự tạo
+  const spoken = String(originalVoiceover || '').match(/comment\s*(?:mã\s*)?[\[\(]?\s*([A-Za-z0-9][A-Za-z0-9-]{1,11})/i);
+  const rawCode = spoken ? spoken[1] : ((parsed.cta && parsed.cta.houseCode) || house.houseCode || `N${Math.round(lw)}${Math.round(ld)}`);
+  const houseCode = String(rawCode).trim().replace(/[^A-Za-z0-9-]/g, '').slice(0, 12) || `N${Math.round(lw)}${Math.round(ld)}`;
   state.houseCode = houseCode;
   state.seriesTag = String((mFl ? `NHÀ ${lw}×${ld}M • ${getFloorLabel()}` : '') || house.seriesTag || `NHÀ ${lw}×${ld}M • ${getFloorLabel()} HIỆN ĐẠI`).replace(/zalo\s*:?/gi, '').trim().slice(0, 46);
   state.ctaLabel = String((parsed.cta && parsed.cta.label) || 'NHẬN MIỄN PHÍ BẢN VẼ & LIST THIẾT BỊ').replace(/zalo\s*:?/gi, '').trim().slice(0, 44);
   const aiCtaText = String((parsed.cta && parsed.cta.text) || '').replace(/[\[\]]/g, '').replace(/zalo\s*:?/gi, '').trim();
-  state.nextTopic = (aiCtaText && aiCtaText.includes(houseCode)) ? aiCtaText : buildDefaultCtaText(houseCode);
+  state.nextTopic = (!spoken && aiCtaText && aiCtaText.includes(houseCode)) ? aiCtaText : buildDefaultCtaText(houseCode);
 
   // 3. Cost Breakdown (Phần thô / Hoàn thiện / Nội thất)
   const cb = parsed.costBreakdown || {};

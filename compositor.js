@@ -496,7 +496,7 @@ function drawRoomPhotoCard(c, th, rm, ax, ay, rAlpha, localProg, titleVisible) {
   c.fillStyle = gold;
   c.fill();
 
-  const txt = `${rm.label.toUpperCase()} • ~${rm.areaM2}M²`;
+  const txt = (rm.key === 'stairs' || rm.key === 'atrium') ? rm.label.toUpperCase() : `${rm.label.toUpperCase()} • ~${rm.areaM2}M²`;
   c.font = `900 23px ${FONT_ARCH}`;
   c.fillStyle = '#ffffff';
   c.shadowColor = 'rgba(0, 0, 0, 0.7)';
@@ -587,7 +587,7 @@ function drawAllRoomLabels(c, th, hudData, layout, localProg) {
   if (!state.showRoomLabels) return;
   c.save();
   c.globalAlpha = rAlpha;
-  const txt = `${rm.label.toUpperCase()} • ~${rm.areaM2}M²`;
+  const txt = (rm.key === 'stairs' || rm.key === 'atrium') ? rm.label.toUpperCase() : `${rm.label.toUpperCase()} • ~${rm.areaM2}M²`;
   c.font = `800 26px ${FONT_ARCH}`;
   const tw = c.measureText(txt).width;
   const bw = Math.min(SAFE.width - 36, tw + 56);
@@ -1306,10 +1306,10 @@ function drawCtaCard(c, th, localProg, localT = 0.5) {
   if (enter <= 0.01) return;
 
   const gold = typeof HERO_GOLD !== 'undefined' ? HERO_GOLD : '#F5C451';
-  const code = String(state.houseCode || 'N520').trim().toUpperCase().replace(/^\[|\]$/g, '') || 'N520';
+  const code = String(state.houseCode || 'N520').trim().replace(/[\[\]]/g, '') || 'N520';
   const rawLabel = String(state.ctaLabel || 'NHẬN MIỄN PHÍ BẢN VẼ & LIST THIẾT BỊ').replace(/zalo\s*:?/gi, '').trim();
   const headerLabel = rawLabel || 'NHẬN MIỄN PHÍ BẢN VẼ & LIST THIẾT BỊ';
-  const rawCtaText = String(state.nextTopic || '').replace(/zalo\s*:?/gi, '').trim();
+  const rawCtaText = String(state.nextTopic || '').replace(/[\[\]]/g, '').replace(/zalo\s*:?/gi, '').trim();
   const ctaText = rawCtaText || buildDefaultCtaText(code);
 
   const cardH = 292;
@@ -1542,7 +1542,7 @@ function renderSceneToCanvas(targetCtx, sceneObj, sceneIdx, localProg, localT = 
 function getSceneAtTime(t) {
   let acc = 0;
   for (let i = 0; i < state.scenes.length; i++) {
-    const dur = Math.max(1.5, Number(state.scenes[i].duration) || 5.0);
+    const dur = Math.max(0.4, Number(state.scenes[i].duration) || 5.0);
     if (t < acc + dur || i === state.scenes.length - 1) {
       const localT = clamp(t - acc, 0, dur);
       return { idx: i, scene: state.scenes[i], localT, dur, localProg: clamp(localT / dur, 0, 1) };

@@ -47,20 +47,43 @@ function setAudioStatus(html, ok = false) {
 
 function autoSyncScenesByVoice(buffer, speed = 1.0) {
   if (!buffer || !state.scenes.length) return;
-  const totalSec = getEffectiveAudioSec() / Math.max(0.5, speed);
+  // Thời lượng THỰC sau khi áp dụng tốc độ phát = audioDuration / playbackRate
+  const totalSec = Math.max(1.0, getEffectiveAudioSec() / Math.max(0.5, speed));
+  const n = state.scenes.length;
+  const hasHookPhoto = !!(state.introHouseImg || state.landPhotoImg || state.introVideoEl);
+
+  // Tách thời gian nền cho ảnh Hook (~2.7s) & nhịp nhấc/hạ tầng (~0.45s) khi tổng thời lượng cho phép
+  const baseExtras = state.scenes.map((sc, i) => {
+    if (i === 0 && hasHookPhoto && typeof isHookLayout === 'function' && isHookLayout(sc.layout)) return 2.7;
+    if (sc.layout === 'build_upper_floor' || sc.layout === 'exploded_floors') return 0.45;
+    return 0;
+  });
+  const sumExtra = baseExtras.reduce((x, y) => x + y, 0);
+  const extraScale = (totalSec > sumExtra + n * 1.2) ? 1.0 : Math.max(0, (totalSec * 0.35) / Math.max(0.01, sumExtra));
+  const reserved = baseExtras.map(v => v * extraScale);
+  const remainSec = Math.max(0.5, totalSec - reserved.reduce((x, y) => x + y, 0));
+
   const weights = state.scenes.map(sc => {
     const wc = String(sc.voice || sc.title || '').trim().split(/\s+/).filter(Boolean).length;
     return Math.max(4, wc);
   });
-  const sumW = weights.reduce((a, b) => a + b, 0);
-  let used = 0;
+  const sumW = weights.reduce((x, y) => x + y, 0);
+
+  // Mốc thời gian tích lũy chính xác (không làm tròn rời từng cảnh -> không cộng dồn độ trễ)
+  const rawDurs = state.scenes.map((_, i) => reserved[i] + remainSec * (weights[i] / sumW));
+  const minD = Math.min(1.6, (totalSec / n) * 0.72);
+  const clamped = rawDurs.map(d => Math.max(minD, d));
+  const sumC = clamped.reduce((x, y) => x + y, 0);
+  const k = totalSec / Math.max(0.01, sumC);
+
+  let acc = 0;
   state.scenes.forEach((sc, i) => {
-    if (i === state.scenes.length - 1) {
-      sc.duration = clamp(Math.round((totalSec - used) * 10) / 10, 2.0, 25.0);
+    if (i === n - 1) {
+      sc.duration = Math.max(0.4, Math.round((totalSec - acc) * 1000) / 1000);
     } else {
-      const d = Math.max(2.0, Math.round((totalSec * (weights[i] / sumW)) * 10) / 10);
+      const d = Math.max(0.4, Math.round((clamped[i] * k) * 1000) / 1000);
       sc.duration = d;
-      used += d;
+      acc += d;
     }
   });
   recalcTimeline();
