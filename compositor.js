@@ -871,13 +871,96 @@ function extractHeroTitleParts(sceneObj, isHook) {
 // - Be Vietnam Pro 800-900 + Montserrat 900 synced with MP4 export
 // - Hero Keyword 1.8x-2.0x ExtraBold in Champagne Gold (#F5C451) + compact bright white subtitle with soft shadow
 // - Crisp 0.25s Mask Slide-Up reveal + thin vertical champagne accent bar!
+// Tách dòng chữ thành các cụm động 2–3 từ (hoặc từng từ) để highlight theo nhịp giọng đọc
+function splitKineticChunks(line) {
+  const words = String(line || '').trim().split(/\s+/).filter(Boolean);
+  if (words.length <= 3) return words;
+  const chunks = [];
+  for (let i = 0; i < words.length; i += 2) {
+    chunks.push(words.slice(i, i + 2).join(' '));
+  }
+  return chunks;
+}
+
+function drawKineticLine(c, text, x, y, maxW, fontSpec, activeFrac, baseFill, spokenFill, goldColor, isHero) {
+  const chunks = splitKineticChunks(text);
+  if (!chunks.length) return;
+
+  c.save();
+  c.font = fontSpec;
+  c.textAlign = 'left';
+  c.textBaseline = 'top';
+
+  const spaceW = c.measureText(' ').width;
+  const widths = chunks.map(ch => c.measureText(ch).width);
+  const totalW = widths.reduce((a, b) => a + b, 0) + spaceW * Math.max(0, chunks.length - 1);
+  const scaleFit = totalW > maxW ? (maxW / totalW) : 1.0;
+
+  // Chỉ số cụm đang đọc theo localProg (chạy mượt suốt cảnh)
+  const rawPos = clamp(activeFrac, 0, 0.999) * chunks.length;
+  const activeIdx = Math.min(chunks.length - 1, Math.floor(rawPos));
+  const chunkLocal = rawPos - activeIdx; // 0..1 trong cụm hiện tại
+  // Pop nhẹ 1.0 -> 1.08 -> 1.0 khi cụm sáng lên
+  const popWave = Math.sin(clamp(chunkLocal / 0.45, 0, 1) * Math.PI);
+  const activeScale = 1.0 + 0.08 * popWave;
+
+  let curX = x;
+  chunks.forEach((ch, idx) => {
+    const cw = widths[idx] * scaleFit;
+    const isActive = idx === activeIdx;
+    const isSpoken = idx < activeIdx;
+    const hasKeyNum = /\d/.test(ch);
+
+    c.save();
+    if (isActive) {
+      const cx = curX + cw * 0.5;
+      const cy = y + (isHero ? 26 : 14);
+      c.translate(cx, cy);
+      c.scale(activeScale * scaleFit, activeScale);
+      c.translate(-widths[idx] * 0.5, -(isHero ? 26 : 14));
+      c.shadowColor = 'rgba(245, 196, 81, 0.55)';
+      c.shadowBlur = isHero ? 22 : 14;
+      c.shadowOffsetY = 4;
+      if (isHero) {
+        c.lineWidth = 4.5;
+        c.lineJoin = 'round';
+        c.strokeStyle = 'rgba(6, 10, 20, 0.68)';
+        c.strokeText(ch, 0, 0);
+      }
+      c.fillStyle = goldColor;
+      c.fillText(ch, 0, 0);
+    } else {
+      c.translate(curX, y);
+      c.scale(scaleFit, 1);
+      c.shadowColor = 'rgba(4, 8, 18, 0.82)';
+      c.shadowBlur = isHero ? 16 : 10;
+      c.shadowOffsetY = isHero ? 4 : 2;
+      if (isHero) {
+        c.lineWidth = 4.2;
+        c.lineJoin = 'round';
+        c.strokeStyle = 'rgba(6, 10, 20, 0.58)';
+        c.strokeText(ch, 0, 0);
+      }
+      // Từ chứa con số/đã đọc giữ sáng rõ; từ chưa đọc trắng dịu
+      c.fillStyle = (isHero && hasKeyNum && isSpoken) ? goldColor : (isSpoken ? spokenFill : baseFill);
+      c.fillText(ch, 0, 0);
+    }
+    c.restore();
+
+    curX += cw + spaceW * scaleFit;
+  });
+  c.restore();
+}
+
 function drawTitleBlock(c, th, sceneObj, localProg, yTop, isHook = false, localT = 0.5) {
   const isClosing = sceneObj.layout === 'final_house_reveal' || sceneObj.layout === 'price_cta';
   const enterSec = localT !== undefined ? localT : (localProg * 5.0);
-  const pHero = easeOutQuart(clamp(enterSec / 0.15, 0, 1));
-  const pSub = easeOutQuart(clamp((enterSec - 0.03) / 0.15, 0, 1));
+  // Hiệu ứng xuất hiện mượt có độ nảy nhẹ (ease-out back 0.22s), khớp nhịp Lead-time
+  const rawE = clamp(enterSec / 0.22, 0, 1);
+  const pHero = easeOutQuart(rawE);
+  const bounceScale = 1.0 + 0.045 * Math.sin(rawE * Math.PI) * (1 - rawE * 0.5);
+  const pSub = easeOutQuart(clamp((enterSec - 0.04) / 0.22, 0, 1));
 
-  // Optional legacy auto-fade ONLY if user explicitly checks Declutter Mode
   const autoFadeTour = state.declutterText && !isHook && !isClosing;
   const exit = autoFadeTour
     ? (1 - easeInOutCubic(clamp((localProg - 0.50) / 0.14, 0, 1)))
@@ -892,7 +975,6 @@ function drawTitleBlock(c, th, sceneObj, localProg, yTop, isHook = false, localT
   const textX = SAFE.left + 22;
   const maxTextW = SAFE.width - 26;
 
-  // Compute Kicker size & Hero Keyword size (1.8x–2.0x stronger visual hierarchy!)
   const kickerSize = 31;
   let heroSize = isNumericHero ? (isHook ? 96 : 86) : (isHook ? 74 : 64);
   const heroFontFamily = isNumericHero ? FONT_HERO_NUM : FONT_ARCH;
@@ -905,7 +987,6 @@ function drawTitleBlock(c, th, sceneObj, localProg, yTop, isHook = false, localT
     c.font = `900 ${heroSize}px ${heroFontFamily}`;
     heroLines = wrapTextLines(c, hero, maxTextW);
   }
-  // If single long token exceeds width, shrink smoothly to fit cleanly
   heroLines.forEach(ln => {
     while (c.measureText(ln).width > maxTextW && heroSize > 46) {
       heroSize -= 3;
@@ -917,42 +998,36 @@ function drawTitleBlock(c, th, sceneObj, localProg, yTop, isHook = false, localT
   const kickerH = kicker ? (kickerSize + 10) : 0;
   const heroLineH = Math.round(heroSize * 1.08);
   const heroBlockH = heroLines.length * heroLineH;
+  const subText = String(sceneObj.subtitle || '').trim();
+  const subFontSize = 30;
+  c.font = `700 ${subFontSize}px ${FONT_ARCH}`;
+  const subLines = subText ? wrapTextLines(c, subText, maxTextW).slice(0, 2) : [];
+  const subH = subLines.length ? (subLines.length * 38 + 10) : 0;
+  const totalBlockH = kickerH + heroBlockH + subH;
 
-  let subLines = [];
-  const subSize = 27;
-  const subLineH = 35;
-  if (sceneObj.subtitle) {
-    c.font = `700 ${subSize}px ${FONT_ARCH}`;
-    subLines = wrapTextLines(c, sceneObj.subtitle, maxTextW).slice(0, 2);
-  }
-  const subBlockH = subLines.length ? (8 + subLines.length * subLineH) : 0;
-  const totalTextH = kickerH + heroBlockH + subBlockH;
-
-  c.globalAlpha = exit;
-
-  // 1. Sleek thin vertical Champagne Gold accent bar beside the title lockup (wipes smoothly in 0.25s!)
-  const barH = Math.max(24, totalTextH * pHero);
+  // 1. Sleek Champagne Gold Accent Bar (slides & grows cleanly in 0.22s)
+  const barH = Math.max(60, totalBlockH - 6) * pHero;
   c.save();
-  c.shadowColor = 'rgba(245, 196, 81, 0.55)';
-  c.shadowBlur = 12;
-  const barGrad = c.createLinearGradient(0, yTop, 0, yTop + Math.max(40, totalTextH));
-  barGrad.addColorStop(0.0, '#FFF1B8');
-  barGrad.addColorStop(0.5, gold);
-  barGrad.addColorStop(1.0, '#D4941A');
-  roundRectPath(c, barX, yTop + 4, 5.5, barH - 4, 3);
+  c.globalAlpha = alpha;
+  const barGrad = c.createLinearGradient(0, yTop, 0, yTop + barH);
+  barGrad.addColorStop(0, gold);
+  barGrad.addColorStop(1, 'rgba(245, 196, 81, 0.22)');
+  roundRectPath(c, barX, yTop + 4, 6, barH, 3);
   c.fillStyle = barGrad;
+  c.shadowColor = 'rgba(245, 196, 81, 0.55)';
+  c.shadowBlur = 14;
   c.fill();
   c.restore();
 
   let curY = yTop;
 
-  // 2. Kicker line (Mask Slide-Up 0.25s — extra top headroom for Vietnamese stacked diacritics Ẫ, Ế, Ổ)
+  // 2. Kicker line (ease-out 0.22s slide-up)
   if (kicker) {
     c.save();
     c.beginPath();
-    c.rect(textX - 6, curY - 14, maxTextW + 16, kickerH + 20);
+    c.rect(textX - 6, curY - 6, maxTextW + 14, kickerH + 8);
     c.clip();
-    c.globalAlpha = clamp(pHero * exit, 0, 1);
+    c.globalAlpha = alpha;
     c.font = `800 ${kickerSize}px ${FONT_ARCH}`;
     c.textAlign = 'left';
     c.textBaseline = 'top';
@@ -965,80 +1040,44 @@ function drawTitleBlock(c, th, sceneObj, localProg, yTop, isHook = false, localT
     curY += kickerH;
   }
 
-  // 3. Dominant HERO KEYWORD (1.8x–2.0x ExtraBold Champagne Gold #F5C451, Mask Slide-Up 0.25s!)
+  // 3. KINETIC HERO KEYWORD (chạy từng cụm theo giọng đọc, sáng vàng champagne #F5C451 + pop 1.0->1.08->1.0)
   c.save();
-  c.beginPath();
-  c.rect(textX - 8, curY - 18, maxTextW + 20, heroBlockH + 34);
-  c.clip();
   c.globalAlpha = clamp(pHero * exit, 0, 1);
-  c.font = `900 ${heroSize}px ${heroFontFamily}`;
-  c.textAlign = 'left';
-  c.textBaseline = 'top';
-  const heroSlideY = lerp(heroLineH * 1.18, 0, pHero);
-  const goldGrad = c.createLinearGradient(0, curY, 0, curY + Math.max(60, heroBlockH));
-  goldGrad.addColorStop(0.0, '#FFEBA8');
-  goldGrad.addColorStop(0.45, gold);
-  goldGrad.addColorStop(1.0, '#DE9D1E');
+  const heroSlideY = lerp(heroLineH * 0.72, 0, pHero);
+  const heroProg = clamp(localProg / 0.58, 0, 0.999);
+  const heroFontSpec = `900 ${heroSize}px ${heroFontFamily}`;
 
   heroLines.forEach((line, li) => {
     const ly = curY + li * heroLineH + heroSlideY;
-    // Soft deep shadow + crisp subtle edge for ultra-legible studio typography
+    const lineStart = li / Math.max(1, heroLines.length);
+    const lineSpan = 1 / Math.max(1, heroLines.length);
+    const lineFrac = heroLines.length === 1 ? heroProg : clamp((heroProg - lineStart) / lineSpan, 0, 0.999);
     c.save();
-    c.shadowColor = 'rgba(4, 8, 18, 0.82)';
-    c.shadowBlur = 18;
-    c.shadowOffsetY = 5;
-    c.lineWidth = 4.5;
-    c.lineJoin = 'round';
-    c.strokeStyle = 'rgba(6, 10, 20, 0.62)';
-    c.strokeText(line, textX, ly, maxTextW);
-    c.fillStyle = goldGrad;
-    c.fillText(line, textX, ly, maxTextW);
+    if (rawE < 1) {
+      c.translate(textX, ly);
+      c.scale(bounceScale, bounceScale);
+      c.translate(-textX, -ly);
+    }
+    drawKineticLine(c, line, textX, ly, maxTextW, heroFontSpec, lineFrac, 'rgba(241, 245, 249, 0.74)', '#ffffff', gold, true);
     c.restore();
   });
   c.restore();
-  curY += heroBlockH;
+  curY += heroBlockH + 8;
 
-  // 4. Compact Bright White Subtitle with soft shadow (Mask Slide-Up 0.25s)
+  // 4. KINETIC SUBTITLE (nối tiếp nhịp đọc với cụm đang đọc sáng vàng dịu, từ chưa đọc trắng dịu)
   if (subLines.length) {
-    curY += 8;
     c.save();
-    c.beginPath();
-    c.rect(textX - 6, curY - 12, maxTextW + 16, subLines.length * subLineH + 22);
-    c.clip();
     c.globalAlpha = clamp(pSub * exit, 0, 1);
-    c.font = `700 ${subSize}px ${FONT_ARCH}`;
-    c.textAlign = 'left';
-    c.textBaseline = 'top';
-    c.shadowColor = 'rgba(4, 8, 18, 0.86)';
-    c.shadowBlur = 12;
-    c.shadowOffsetY = 3;
-    c.fillStyle = '#ffffff';
-    const subSlideY = lerp(subLineH + 10, 0, pSub);
+    const subSlideY = lerp(26, 0, pSub);
+    const subProg = clamp((localProg - 0.18) / 0.76, 0, 0.999);
+    const subFontSpec = `700 ${subFontSize}px ${FONT_ARCH}`;
     subLines.forEach((line, li) => {
-      c.fillText(line, textX, curY + li * subLineH + subSlideY, maxTextW);
+      const ly = curY + li * 38 + subSlideY;
+      const lStart = li / Math.max(1, subLines.length);
+      const lSpan = 1 / Math.max(1, subLines.length);
+      const lFrac = subLines.length === 1 ? subProg : clamp((subProg - lStart) / lSpan, 0, 0.999);
+      drawKineticLine(c, line, textX, ly, maxTextW, subFontSpec, lFrac, 'rgba(226, 232, 240, 0.72)', '#f8fafc', gold, false);
     });
-    c.restore();
-    curY += subLines.length * subLineH;
-  }
-
-  // 5. Optional Highlight Chip on Hook or Closing Scene (Glassmorphism)
-  if (sceneObj.highlight && (isHook || isClosing)) {
-    curY += 12;
-    c.save();
-    c.globalAlpha = clamp(pSub * exit, 0, 1);
-    c.font = `800 22px ${FONT_ARCH}`;
-    const hw = Math.min(maxTextW, c.measureText(sceneObj.highlight).width + 40);
-    drawGlassPanel(c, textX, curY, hw, 42, 12, {
-      fillAlpha: isHook ? 0.72 : 0.78,
-      borderColor: isHook ? 'rgba(245, 196, 81, 0.72)' : 'rgba(245, 196, 81, 0.85)',
-      borderWidth: 1.3,
-      shadowBlur: 14,
-      shadowOffsetY: 4
-    });
-    c.fillStyle = gold;
-    c.textAlign = 'left';
-    c.textBaseline = 'middle';
-    c.fillText(sceneObj.highlight, textX + 20, curY + 22, hw - 32);
     c.restore();
   }
 

@@ -1357,7 +1357,11 @@ function rebuildParametricHouse() {
       });
 
       const cleanLabel = simplifyRoomName(rm.label, rKey, f);
-      const areaM2 = Math.max(3, Math.round(clamp(rm.w, 0.08, 1.0) * lw * clamp(rm.d, 0.08, 1.0) * ld));
+      // CÙNG 1 CÔNG THỨC DUY NHẤT cho cả Đường đo CAD 3D (realW × realD) và nhãn m² (areaM2 = realW × realD)
+      const realW = (rm.realW > 0) ? Math.round(rm.realW * 10) / 10 : Math.round(clamp(rm.w, 0.08, 1.0) * lw * 10) / 10;
+      const realD = (rm.realD > 0) ? Math.round(rm.realD * 10) / 10 : Math.round(clamp(rm.d, 0.08, 1.0) * ld * 10) / 10;
+      const rawArea = realW * realD;
+      const areaM2 = rawArea < 10 ? Math.max(2.5, Math.round(rawArea * 10) / 10) : Math.round(rawArea);
       const metaKey = roomsMeta[rKey] ? `${rKey}_${rIdx}` : rKey;
       roomsMeta[metaKey] = {
         key: rKey,
@@ -1368,6 +1372,8 @@ function rebuildParametricHouse() {
         cz,
         w: rw,
         d: rd,
+        realW,
+        realD,
         areaM2,
         padMesh: pad,
         padBorderMat,
@@ -1677,6 +1683,54 @@ function computeStopBoundaries(sc, stops, floorNum) {
   return out;
 }
 
+// Bộ 4 góc quay điện ảnh linh hoạt — tự động luân phiên, KHÔNG BAO GIỜ lặp cùng 1 góc ở 2 cảnh liền nhau
+const CINEMATIC_ANGLES = ['axial_front_to_back', 'top_down', 'side_elevation', 'diagonal_hero'];
+
+function pickPreferredAngleForScene(sc, stops) {
+  const fx = (sc && sc.effects) || {};
+  const corpus = `${(sc && sc.voice) || ''} ${(sc && sc.title) || ''}`.toLowerCase();
+  const keys = (stops || []).map(r => r.key);
+  const cam = (sc && sc.camera) || 'auto';
+
+  // Tôn trọng lựa chọn camera thủ công nếu người dùng chọn rõ
+  if (cam === 'top_down_zoom') return 'top_down';
+  if (cam === 'front_to_back' || cam === 'walkthrough') return 'axial_front_to_back';
+  if (cam === 'pan_lr') return 'side_elevation';
+
+  // 1) Góc cắt ngang từ hông (side_elevation) cho cảnh trục ống WC thông tầng / tia nắng giếng trời
+  if (fx.plumbing || fx.sunbeams || /(trục wc|ống nước|giếng trời|lấy sáng|thông tầng)/i.test(corpus)) {
+    return 'side_elevation';
+  }
+  // 2) Góc nhìn thẳng từ trên xuống 80-85° (top_down) cho chia đất, sân trước/sân sau/giếng trời
+  if (keys.some(k => k === 'backyard' || k === 'atrium' || k === 'garden') && !keys.includes('bedroom1')) {
+    return 'top_down';
+  }
+  // 3) Góc thấp 22-28° lia dọc từ trước ra sau xuyên trục nhà (axial_front_to_back) cho tầng 1
+  if ((sc && sc.floor === 1) && (keys.includes('parking') || keys.includes('living') || keys.includes('kitchen'))) {
+    return 'axial_front_to_back';
+  }
+  // 4) Góc chéo 38-45° xoay ngược/xuôi đa hướng (diagonal_hero) cho phòng ngủ, phòng thờ, sân thượng
+  return 'diagonal_hero';
+}
+
+function getSceneCinematicAngle(sceneIdx) {
+  let prevAngle = null;
+  for (let i = 0; i <= sceneIdx && i < state.scenes.length; i++) {
+    const sc = state.scenes[i];
+    const f = clamp(parseInt(sc && sc.floor, 10) || 1, 1, Math.max(1, house3D.floorGroups.length));
+    const st = sc && isFloorTourLayout(sc.layout) ? extractSpokenRoomStops(sc, f) : [];
+    let chosen = pickPreferredAngleForScene(sc, st);
+    // Tuyệt đối không để 2 cảnh liên tiếp dùng cùng 1 góc quay!
+    if (chosen === prevAngle) {
+      const idx = CINEMATIC_ANGLES.indexOf(chosen);
+      chosen = CINEMATIC_ANGLES[(idx + 1 + (i % 2)) % CINEMATIC_ANGLES.length];
+      if (chosen === prevAngle) chosen = CINEMATIC_ANGLES[(idx + 1) % CINEMATIC_ANGLES.length];
+    }
+    prevAngle = chosen;
+  }
+  return prevAngle || 'diagonal_hero';
+}
+
 function evaluateFloorTourPoseAndActiveRoom(sceneIdx, localProg) {
   const sc = state.scenes[sceneIdx];
   const nFloors = Math.max(1, house3D.floorGroups.length);
@@ -1685,30 +1739,26 @@ function evaluateFloorTourPoseAndActiveRoom(sceneIdx, localProg) {
   const isCont = sceneIdx > 0 && isSameFloorContinuous(state.scenes[sceneIdx - 1], sc);
   const stops = extractSpokenRoomStops(sc, targetFloor);
 
-  const autoCycle = ['top_to_iso', 'orbit_arc', 'low_hero', 'front_to_back', 'top_down_zoom'];
-  const camMode = (!sc.camera || sc.camera === 'auto') ? autoCycle[sceneIdx % autoCycle.length] : sc.camera;
+  const angleMode = getSceneCinematicAngle(sceneIdx);
+  const camMode = (!sc.camera || sc.camera === 'auto') ? angleMode : sc.camera;
+  const diagSign = (sceneIdx % 2 === 0) ? 1 : -1; // góc chéo xoay xuôi/ngược đa hướng
 
-  const wideDist = Math.max(21.5, Math.max(house3D.worldW, house3D.worldD) * 2.15);
+  const wideDist = Math.max(20.5, Math.max(house3D.worldW, house3D.worldD) * 2.10);
   const baseWideForMode = () => {
-    if (camMode === 'top_down_zoom' || camMode === 'top_to_iso') {
-      return { lookX: 0, lookY: floorY, lookZ: 0, azim: Math.PI * 0.06, elev: 1.24, dist: wideDist + 1.2 };
+    if (angleMode === 'top_down') {
+      // Nhìn thẳng từ trên xuống 80–85° (1.40–1.48 rad)
+      return { lookX: 0, lookY: floorY, lookZ: 0, azim: 0.04, elev: 1.44, dist: wideDist + 1.8 };
     }
-    if (camMode === 'front_to_back') {
-      return { lookX: 0, lookY: floorY, lookZ: house3D.worldD * 0.25, azim: Math.PI * 0.04, elev: 0.56, dist: wideDist - 1.5 };
+    if (angleMode === 'axial_front_to_back') {
+      // Góc thấp 22–28° (0.40–0.49 rad) lia dọc từ trước ra sau xuyên trục nhà
+      return { lookX: 0, lookY: floorY + 0.15, lookZ: house3D.worldD * 0.28, azim: 0.05, elev: 0.44, dist: wideDist - 2.6 };
     }
-    if (camMode === 'walkthrough') {
-      return { lookX: 0, lookY: floorY, lookZ: house3D.worldD * 0.34, azim: Math.PI * 0.14, elev: 0.42, dist: 15.2 };
+    if (angleMode === 'side_elevation') {
+      // Góc cắt ngang từ hông nhìn vào (~82° azimuth, thấp 22–26°)
+      return { lookX: 0, lookY: floorY + 0.20, lookZ: 0, azim: diagSign * Math.PI * 0.46, elev: 0.40, dist: wideDist - 1.2 };
     }
-    if (camMode === 'low_hero') {
-      return { lookX: 0, lookY: floorY + 0.15, lookZ: 0, azim: Math.PI * 0.26, elev: 0.44, dist: wideDist - 1.2 };
-    }
-    if (camMode === 'orbit_180') {
-      return { lookX: 0, lookY: floorY, lookZ: 0, azim: Math.PI * 0.06, elev: 0.64, dist: wideDist };
-    }
-    if (camMode === 'pan_lr') {
-      return { lookX: -house3D.worldW * 0.22, lookY: floorY, lookZ: 0, azim: Math.PI * 0.12, elev: 0.64, dist: wideDist - 1.8 };
-    }
-    return { lookX: 0, lookY: floorY, lookZ: 0, azim: Math.PI * 0.24, elev: 0.66, dist: wideDist };
+    // diagonal_hero: góc chéo 38–45° xoay ngược/xuôi đa hướng
+    return { lookX: 0, lookY: floorY + 0.12, lookZ: 0, azim: diagSign * Math.PI * 0.25, elev: 0.72, dist: wideDist - 0.8 };
   };
 
   const widePose = baseWideForMode();
@@ -1718,56 +1768,54 @@ function evaluateFloorTourPoseAndActiveRoom(sceneIdx, localProg) {
   const isHeroInterior = rm => rm && (rm.key === 'living' || rm.key === 'kitchen' || rm.key === 'bedroom1' || rm.key === 'master');
 
   const stopPoseFor = (rm, idx) => {
-    const isOpen = !!(ROOM_CATALOG[rm.key] && ROOM_CATALOG[rm.key].open);
     const heroInt = isHeroInterior(rm);
-    // Hạ góc camera ~30–38° (0.54–0.66 rad) & áp sát hơn ở các phòng chính để khoe nội thất GLB thật!
     const roomDist = heroInt
-      ? clamp(Math.max(rm.w, rm.d) * 2.5 + 5.8, 9.4, 12.8)
-      : clamp(Math.max(rm.w, rm.d) * 3.0 + 7.0, 11.0, 15.4);
+      ? clamp(Math.max(rm.w, rm.d) * 2.5 + 5.8, 9.4, 12.6)
+      : clamp(Math.max(rm.w, rm.d) * 2.9 + 6.8, 10.6, 14.8);
     const fracIdx = stops.length > 1 ? idx / (stops.length - 1) : 0.5;
-    if (heroInt && camMode !== 'top_down_zoom') {
+
+    if (angleMode === 'top_down') {
+      // 1) top_down: 80–85° (1.40–1.48 rad) khoe chia đất, sân trước/sau, giếng trời
       return {
         lookX: rm.cx,
-        lookY: floorY + 0.18,
+        lookY: floorY,
         lookZ: rm.cz,
-        azim: clamp(Math.PI * 0.22 + ((idx % 2 === 0 ? -1 : 1) * 0.05 * Math.PI), Math.PI * 0.14, Math.PI * 0.34),
-        elev: lerp(0.55, 0.64, fracIdx), // ~31.5° -> 36.7°
-        dist: roomDist
+        azim: lerp(0.02, 0.08, fracIdx),
+        elev: lerp(1.40, 1.47, fracIdx),
+        dist: clamp(roomDist + 2.4, 13.0, 17.5)
       };
     }
-
-    if (camMode === 'top_down_zoom') {
-      return { lookX: rm.cx, lookY: floorY, lookZ: rm.cz, azim: lerp(Math.PI * 0.04, Math.PI * 0.14, fracIdx), elev: 1.12, dist: clamp(roomDist + 1.2, 12.2, 16.5) };
+    if (angleMode === 'axial_front_to_back') {
+      // 2) axial_front_to_back: 22–28° (0.39–0.49 rad) lia dọc từ trước ra sau xuyên trục nhà
+      return {
+        lookX: rm.cx * 0.85,
+        lookY: floorY + 0.18,
+        lookZ: rm.cz,
+        azim: lerp(0.03, 0.11, fracIdx) * diagSign,
+        elev: lerp(0.40, 0.48, fracIdx), // 23° -> 27.5°
+        dist: clamp(roomDist - 0.6, 9.2, 13.4)
+      };
     }
-    if (camMode === 'front_to_back') {
-      return { lookX: rm.cx * 0.85, lookY: floorY, lookZ: rm.cz, azim: lerp(Math.PI * 0.03, Math.PI * 0.10, fracIdx), elev: 0.54, dist: clamp(roomDist - 0.6, 10.6, 14.4) };
+    if (angleMode === 'side_elevation') {
+      // 3) side_elevation: góc cắt ngang từ hông nhìn vào trục ống nước WC / tia nắng giếng trời
+      return {
+        lookX: rm.cx,
+        lookY: floorY + 0.25,
+        lookZ: rm.cz,
+        azim: diagSign * lerp(Math.PI * 0.43, Math.PI * 0.49, fracIdx),
+        elev: lerp(0.38, 0.45, fracIdx), // 22° -> 26°
+        dist: clamp(roomDist + 0.8, 11.0, 15.2)
+      };
     }
-    if (camMode === 'walkthrough') {
-      return { lookX: rm.cx, lookY: floorY + 0.10, lookZ: rm.cz, azim: clamp(Math.PI * 0.16 + ((idx % 2 === 0 ? -1 : 1) * 0.06 * Math.PI), 0.08 * Math.PI, 0.30 * Math.PI), elev: 0.40, dist: clamp(roomDist - 1.2, 10.2, 13.6) };
-    }
-    if (camMode === 'low_hero') {
-      return { lookX: rm.cx, lookY: floorY + 0.12, lookZ: rm.cz, azim: lerp(Math.PI * 0.20, Math.PI * 0.32, fracIdx), elev: 0.43, dist: clamp(roomDist - 0.8, 10.6, 14.2) };
-    }
-    if (camMode === 'orbit_180') {
-      return { lookX: rm.cx, lookY: floorY, lookZ: rm.cz, azim: lerp(Math.PI * 0.08, Math.PI * 0.92, fracIdx), elev: 0.62, dist: clamp(roomDist + 0.8, 12.0, 16.0) };
-    }
-    if (camMode === 'orbit_arc') {
-      return { lookX: rm.cx, lookY: floorY, lookZ: rm.cz, azim: lerp(Math.PI * 0.12, Math.PI * 0.38, fracIdx), elev: 0.62, dist: roomDist };
-    }
-    if (camMode === 'top_to_iso') {
-      return { lookX: rm.cx, lookY: floorY, lookZ: rm.cz, azim: lerp(Math.PI * 0.12, Math.PI * 0.28, fracIdx), elev: lerp(0.96, 0.58, fracIdx), dist: roomDist };
-    }
-    if (camMode === 'zoom_out') {
-      return { lookX: rm.cx * 0.6, lookY: floorY, lookZ: rm.cz * 0.6, azim: Math.PI * 0.22, elev: 0.68, dist: lerp(12.2, wideDist, fracIdx) };
-    }
-    if (camMode === 'pan_lr') {
-      return { lookX: rm.cx, lookY: floorY, lookZ: rm.cz, azim: lerp(Math.PI * 0.08, Math.PI * 0.30, fracIdx), elev: 0.60, dist: roomDist };
-    }
+    // 4) diagonal_hero: góc chéo 38–45° (0.66–0.78 rad) xoay ngược/xuôi đa hướng
+    const sideSign = ((sceneIdx + idx) % 2 === 0) ? 1 : -1;
     return {
-      lookX: rm.cx, lookY: floorY, lookZ: rm.cz,
-      azim: clamp(Math.PI * 0.24 + ((idx % 3) - 1) * 0.04 * Math.PI, Math.PI * 0.16, Math.PI * 0.34),
-      elev: isOpen ? 0.58 : 0.66,
-      dist: clamp(roomDist - 0.8, 10.6, 14.5)
+      lookX: rm.cx,
+      lookY: floorY + 0.16,
+      lookZ: rm.cz,
+      azim: sideSign * lerp(Math.PI * 0.20, Math.PI * 0.30, fracIdx),
+      elev: lerp(0.66, 0.78, fracIdx), // 38° -> 45°
+      dist: roomDist
     };
   };
 
@@ -1806,7 +1854,8 @@ function evaluateFloorTourPoseAndActiveRoom(sceneIdx, localProg) {
   const toPose = stopPoseFor(stops[segIdx], segIdx);
   // Snappy pacing: lia nhanh ~0.4s (expo ease-out) rồi giữ micro-orbit rất chậm 1–2°
   const glideDur = Math.min(0.4, segDurSec * 0.5);
-  const glideT = easeOutExpo(clamp(segLocalSec / glideDur, 0, 1));
+  const _rawG = clamp(segLocalSec / glideDur, 0, 1);
+  const glideT = 0.55 * easeInOutCubic(_rawG) + 0.45 * easeOutExpo(_rawG);
   const holdSec = Math.max(0, segLocalSec - glideDur);
   const holdDrift = clamp(holdSec / Math.max(0.3, segDurSec - glideDur), 0, 1);
 
@@ -2165,8 +2214,8 @@ function updateFocusDimensions(activeRoom, floorNum, alpha) {
   P.dLine.scale.x = rd; P.dLine.rotation.y = Math.PI / 2; P.dLine.position.set(xR, y, activeRoom.cz);
   P.dT1.position.set(xR, y, activeRoom.cz - rd / 2); P.dT2.position.set(xR, y, activeRoom.cz + rd / 2);
   P.dT1.rotation.y = P.dT2.rotation.y = Math.PI / 2;
-  const realW = (rw / Math.max(0.1, house3D.worldW)) * state.landWidth;
-  const realD = (rd / Math.max(0.1, house3D.worldD)) * state.landDepth;
+  const realW = activeRoom.realW || ((rw / Math.max(0.1, house3D.worldW)) * state.landWidth);
+  const realD = activeRoom.realD || ((rd / Math.max(0.1, house3D.worldD)) * state.landDepth);
   const wTxt = `${realW.toFixed(1)}m`, dTxt = `${realD.toFixed(1)}m`;
   P.wLbl.material.map = getDimLabelTexture(wTxt); P.wLbl.material.needsUpdate = true;
   P.dLbl.material.map = getDimLabelTexture(dTxt); P.dLbl.material.needsUpdate = true;

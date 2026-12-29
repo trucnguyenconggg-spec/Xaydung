@@ -1,63 +1,89 @@
 /* ==========================================================================
-   LAYOUT ENGINE (deterministic, no AI geometry)
-   AI chỉ trả: kích thước đất, số tầng, danh sách phòng theo thứ tự TRƯỚC → SAU,
-   và các thông số nêu rõ (sân trước, sân sau...). Mọi toạ độ x/z/w/d do hàm
-   dưới đây tính: chia chiều sâu còn lại theo tỉ lệ, kích thước cầu thang/hành
-   lang thực tế, trừ độ dày tường chuẩn, đảm bảo tổng diện tích = rộng × sâu.
+   LAYOUT ENGINE (deterministic architectural math — zero AI geometry)
+   1. Mọi tầng (T1, T2, T3/Tum) BẮT BUỘC giữ cố định lõi Cầu thang + Giếng trời
+      ở giữa nhà (sâu 2.5m–3.0m), KHÔNG gộp vào phòng ngủ hay phòng thờ.
+   2. WC KHÔNG BAO GIỜ rộng hết bề ngang nhà: rộng tối đa 1.6m–2.0m, sâu 2.0m–2.4m
+      (diện tích thực 3.5m²–4.5m²), đặt nép gọn một bên cạnh bếp hoặc sảnh thang.
+   3. Tổng chiều sâu các phân khu dọc trục nhà cộng lại ĐÚNG BẰNG chiều dài đất.
    Quy ước đầu ra: x,z,w,d chuẩn hoá 0..1; z = 0 là phía SAU, z = 1 là MẶT TIỀN.
    ========================================================================== */
-const WALL_T = 0.11; // độ dày tường chuẩn (m)
+const WALL_T = 0.11;
 
-// min = chiều sâu tối thiểu (m); w = trọng số chia phần dư; fixed = chiều sâu cố định (m)
 const ROOM_DEPTH_RULES = {
-  parking:  { min: 5.2, w: 4.0 },
-  garden:   { min: 1.6, w: 1.6 },
-  koi_pond: { min: 1.8, w: 1.4 },
-  lobby:    { min: 1.8, w: 1.2 },
-  living:   { min: 3.6, w: 4.2 },
-  kitchen:  { min: 3.0, w: 3.2 },
-  stairs:   { min: 2.8, w: 0, fixed: 3.0 },
-  atrium:   { min: 1.6, w: 1.0 },
-  backyard: { min: 1.8, w: 1.6 },
-  master:   { min: 3.6, w: 3.6 },
-  bedroom1: { min: 3.2, w: 3.4 },
-  bedroom2: { min: 3.2, w: 3.2 },
-  bedroom3: { min: 3.2, w: 3.0 },
-  wc1:      { min: 2.0, w: 0.8, fixed: 2.4 },
-  wc2:      { min: 2.0, w: 0.8, fixed: 2.4 },
-  lounge:   { min: 2.8, w: 2.6 },
-  common:   { min: 2.6, w: 2.0 },
-  laundry:  { min: 1.8, w: 1.2 },
+  parking:  { min: 4.2, w: 3.4 },
+  garden:   { min: 1.6, w: 1.4 },
+  koi_pond: { min: 1.8, w: 1.3 },
+  lobby:    { min: 1.6, w: 1.1 },
+  living:   { min: 3.4, w: 3.8 },
+  kitchen:  { min: 2.8, w: 3.0 },
+  stairs:   { min: 2.6, w: 0, fixed: 2.8 }, // lõi thang cố định 2.5m–3.0m
+  atrium:   { min: 1.5, w: 0, fixed: 1.8 },
+  backyard: { min: 1.4, w: 1.2 },
+  master:   { min: 3.4, w: 3.4 },
+  bedroom1: { min: 3.0, w: 3.2 },
+  bedroom2: { min: 3.0, w: 3.0 },
+  bedroom3: { min: 2.8, w: 2.8 },
+  wc1:      { min: 2.0, w: 0, fixed: 2.2 },
+  wc2:      { min: 2.0, w: 0, fixed: 2.2 },
+  lounge:   { min: 2.6, w: 2.2 },
+  common:   { min: 2.4, w: 1.8 },
+  laundry:  { min: 1.6, w: 1.2 },
   terrace:  { min: 2.0, w: 2.0 }
 };
 
-function layoutRuleFor(key, landW) {
-  const r = ROOM_DEPTH_RULES[key] || { min: 2.6, w: 2.0 };
-  // WC thực tế ≤ ~7m² khi đứng một mình: chiều sâu = 7 / bề ngang (kẹp 1.8–2.4m)
-  if (/^wc/.test(key) && landW) {
-    const d = Math.min(2.4, Math.max(1.8, 7.0 / landW));
-    return { min: d, w: r.w, fixed: d };
-  }
-  return r;
+function computeWcDims(landW) {
+  const W = Math.max(3, Number(landW) || 5);
+  // WC rộng tối đa 1.6m–2.0m (<= 42% bề ngang), sâu 2.0m–2.4m -> diện tích thực 3.5–4.5m²
+  const wcW = Math.min(2.0, Math.max(1.6, Math.round(W * 0.36 * 10) / 10));
+  const wcD = Math.min(2.4, Math.max(2.0, Math.round((4.0 / wcW) * 10) / 10));
+  return { wcW, wcD, wcWf: Math.min(0.48, wcW / W) };
 }
 
-// Gom hàng: cầu thang/giếng trời đi chung hàng với WC liền kề để không lãng phí chiều sâu.
+function layoutRuleFor(key, landW) {
+  if (/^wc/.test(key)) {
+    const { wcD } = computeWcDims(landW);
+    return { min: wcD, w: 0, fixed: wcD };
+  }
+  return ROOM_DEPTH_RULES[key] || { min: 2.6, w: 2.0 };
+}
+
+// Đảm bảo MỌI tầng đều có lõi Cầu thang cố định ở giữa nhà (không bị gộp vào phòng ngủ/thờ)
+function ensureCentralStairsCore(rooms) {
+  const arr = rooms.map(r => ({ key: r.key, label: r.label }));
+  if (!arr.some(r => r.key === 'stairs')) {
+    const midIdx = Math.max(1, Math.floor(arr.length / 2));
+    arr.splice(midIdx, 0, { key: 'stairs', label: 'Cầu thang & Giếng trời' });
+  }
+  return arr;
+}
+
+// Gom hàng thông minh: WC luôn nép gọn 1 bên (rộng 1.6–2.0m) cạnh sảnh thang / bếp / giếng trời / sân sau
 function groupRoomsIntoRows(rooms, landW) {
+  const { wcWf } = computeWcDims(landW);
   const rows = [];
-  const canPair = (a, b) => landW >= 3.6 && (
-    (a.key === 'stairs' && /^wc/.test(b.key)) || (/^wc/.test(a.key) && b.key === 'stairs') ||
-    (a.key === 'stairs' && b.key === 'atrium') || (a.key === 'atrium' && b.key === 'stairs')
-  );
+  const isWc = r => r && /^wc/.test(r.key);
+  const canPairWithWc = r => r && (r.key === 'stairs' || r.key === 'kitchen' || r.key === 'atrium' || r.key === 'backyard' || r.key === 'laundry');
+  const canPairStairsAtrium = (a, b) => (a.key === 'stairs' && b.key === 'atrium') || (a.key === 'atrium' && b.key === 'stairs');
+
   for (let i = 0; i < rooms.length; i++) {
     const a = rooms[i];
     const b = rooms[i + 1];
-    if (b && canPair(a, b)) {
+    if (b && isWc(b) && canPairWithWc(a)) {
+      rows.push([{ room: a, wf: 1 - wcWf, side: 'left' }, { room: b, wf: wcWf, side: 'right' }]);
+      i++;
+    } else if (b && isWc(a) && canPairWithWc(b)) {
+      rows.push([{ room: b, wf: 1 - wcWf, side: 'left' }, { room: a, wf: wcWf, side: 'right' }]);
+      i++;
+    } else if (b && canPairStairsAtrium(a, b)) {
       const aIsStairs = a.key === 'stairs';
       rows.push([
-        { room: a, wf: aIsStairs ? 0.55 : 0.45 },
-        { room: b, wf: aIsStairs ? 0.45 : 0.55 }
+        { room: a, wf: aIsStairs ? 0.62 : 0.38 },
+        { room: b, wf: aIsStairs ? 0.38 : 0.62 }
       ]);
       i++;
+    } else if (isWc(a)) {
+      // WC đứng một mình: KHÔNG BAO GIỜ chiếm hết bề ngang nhà — nép gọn về bên phải (rộng 1.6–2.0m)
+      rows.push([{ room: a, wf: wcWf, xOffset: 1 - wcWf }]);
     } else {
       rows.push([{ room: a, wf: 1 }]);
     }
@@ -69,17 +95,20 @@ function groupRoomsIntoRows(rooms, landW) {
  * @param {Array<{key:string,label:string}>} orderedRooms  phòng theo thứ tự TRƯỚC → SAU
  * @param {number} landW  bề ngang đất (m)
  * @param {number} landD  chiều sâu đất (m)
- * @returns {Array<{key,label,x,z,w,d}>} toạ độ chuẩn hoá, phủ kín 100% (rộng × sâu)
+ * @returns {Array<{key,label,x,z,w,d,realW,realD,areaM2}>}
  */
 function computeDeterministicFloorLayout(orderedRooms, landW, landD) {
   if (!Array.isArray(orderedRooms) || !orderedRooms.length) return [];
   const W = Math.max(3, Number(landW) || 5);
-  const D = Math.max(6, Number(landD) || 20);
-  const usableD = D; // chiều sâu tổng, tường bao nằm trong khối đã chuẩn hoá
-  const rows = groupRoomsIntoRows(orderedRooms, W);
+  const D = Math.max(6, Number(landD) || 15);
 
-  // 1. Chiều sâu cơ sở mỗi hàng
+  const withCore = ensureCentralStairsCore(orderedRooms);
+  const rows = groupRoomsIntoRows(withCore, W);
+
+  // 1. Chiều sâu cơ sở mỗi hàng (lõi thang cố định 2.8m; WC cố định 2.0–2.4m)
   const info = rows.map(row => {
+    const hasStairs = row.some(c => c.room.key === 'stairs');
+    const hasOnlyWc = row.every(c => /^wc/.test(c.room.key));
     let minD = 0, fixed = 0, wt = 0;
     row.forEach(cell => {
       const r = layoutRuleFor(cell.room.key, W);
@@ -87,62 +116,84 @@ function computeDeterministicFloorLayout(orderedRooms, landW, landD) {
       if (r.fixed) fixed = Math.max(fixed, r.fixed);
       wt = Math.max(wt, r.w);
     });
-    return { minD, fixed, wt };
+    if (hasStairs) { fixed = Math.min(3.0, Math.max(2.5, fixed || 2.8)); wt = 0; }
+    if (hasOnlyWc) { fixed = computeWcDims(W).wcD; wt = 0; }
+    return { minD, fixed, wt, isFixed: fixed > 0 && wt === 0 };
   });
 
-  let depths = info.map(i => i.fixed || i.minD);
-  const sumBase = depths.reduce((a, b) => a + b, 0);
-  let extra = usableD - sumBase;
+  let depths = info.map(i => i.isFixed ? i.fixed : i.minD);
+  const fixedSum = depths.reduce((a, d, i) => a + (info[i].isFixed ? d : 0), 0);
+  const flexBase = depths.reduce((a, d, i) => a + (info[i].isFixed ? 0 : d), 0);
+  const flexTarget = Math.max(1.2, D - fixedSum);
 
-  if (extra > 0) {
-    // 2. Chia phần dư theo tỉ lệ trọng số
-    const totalW = info.reduce((a, i) => a + (i.fixed ? 0 : i.wt), 0);
+  if (flexTarget >= flexBase) {
+    // 2. Chia phần dư cho các phòng linh hoạt theo trọng số (giữ nguyên lõi thang 2.5–3.0m & WC 2.0–2.4m!)
+    const extra = flexTarget - flexBase;
+    const totalW = info.reduce((a, i) => a + (i.isFixed ? 0 : i.wt), 0);
     if (totalW > 0) {
-      depths = depths.map((d, i) => info[i].fixed ? d : d + extra * (info[i].wt / totalW));
+      depths = depths.map((d, i) => info[i].isFixed ? d : d + extra * (info[i].wt / totalW));
     } else {
-      depths = depths.map(d => d + extra / depths.length);
+      const flexCount = info.filter(i => !i.isFixed).length || 1;
+      depths = depths.map((d, i) => info[i].isFixed ? d : d + extra / flexCount);
     }
-  } else if (extra < 0) {
-    // 3. Thiếu chỗ: co các phòng không cố định theo tỉ lệ, không dưới 1.6m
-    const flexSum = depths.reduce((a, d, i) => a + (info[i].fixed ? 0 : d), 0);
-    const fixedSum = sumBase - flexSum;
-    const target = Math.max(usableD - fixedSum, rows.length * 1.6);
-    const k = flexSum > 0 ? target / flexSum : 1;
-    depths = depths.map((d, i) => info[i].fixed ? d : Math.max(1.6, d * k));
+  } else {
+    // 3. Đất ngắn: co các phòng linh hoạt theo tỉ lệ để tổng = đúng D (vẫn giữ lõi thang >= 2.5m)
+    const k = flexBase > 0 ? (flexTarget / flexBase) : 1;
+    depths = depths.map((d, i) => info[i].isFixed ? d : Math.max(1.4, d * k));
+    const curSum = depths.reduce((a, b) => a + b, 0);
+    if (Math.abs(curSum - D) > 0.001) {
+      const curFlex = depths.reduce((a, d, i) => a + (info[i].isFixed ? 0 : d), 0);
+      if (curFlex > 0.5) {
+        const k2 = (D - fixedSum) / curFlex;
+        depths = depths.map((d, i) => info[i].isFixed ? d : d * k2);
+      } else {
+        depths = depths.map(d => d * D / curSum);
+      }
+    }
   }
 
-  // 4. Chuẩn hoá để tổng = đúng chiều sâu đất
-  const total = depths.reduce((a, b) => a + b, 0);
-  depths = depths.map(d => d * usableD / total);
+  // 4. Làm tròn 0.1m sao cho tổng chiều sâu các hàng ĐÚNG BẰNG D (VD: 15.0m)
+  depths = depths.map(d => Math.round(d * 10) / 10);
+  const diffD = Math.round((D - depths.reduce((a, b) => a + b, 0)) * 10) / 10;
+  if (Math.abs(diffD) >= 0.05) {
+    let adjustIdx = info.findIndex(i => !i.isFixed);
+    if (adjustIdx < 0) adjustIdx = depths.length - 1;
+    depths[adjustIdx] = Math.round((depths[adjustIdx] + diffD) * 10) / 10;
+  }
 
-  // 5. Xuất toạ độ: hàng đầu tiên ở MẶT TIỀN (z lớn)
+  // 5. Xuất toạ độ chuẩn hoá + số đo thực (realW, realD, areaM2 = realW * realD)
   const out = [];
-  let cursor = 1; // mép trước
+  let cursorM = D; // mép trước = D
   rows.forEach((row, ri) => {
-    const dn = depths[ri] / usableD;
-    const z = Math.max(0, cursor - dn);
+    const rowD = depths[ri];
+    const zM = Math.max(0, Math.round((cursorM - rowD) * 100) / 100);
     let xc = 0;
     row.forEach((cell, ci) => {
-      const wn = ci === row.length - 1 ? 1 - xc : cell.wf;
+      const isWcCell = /^wc/.test(cell.room.key);
+      const xStart = cell.xOffset !== undefined ? cell.xOffset : xc;
+      const wn = (cell.xOffset !== undefined) ? cell.wf : (ci === row.length - 1 ? (1 - xStart) : cell.wf);
+      // Nếu WC ghép với bếp/thang cao hơn 2.4m -> khóa chiều sâu WC ở 2.0–2.4m để diện tích 3.5–4.5m²!
+      const cellD = isWcCell ? Math.min(2.4, Math.max(2.0, rowD)) : rowD;
+      const cellZM = isWcCell ? zM : zM;
+      const realW = Math.round(wn * W * 10) / 10;
+      const realD = Math.round(cellD * 10) / 10;
+      const rawArea = realW * realD;
+      const areaM2 = rawArea < 10 ? Math.round(rawArea * 10) / 10 : Math.round(rawArea);
       out.push({
         key: cell.room.key,
         label: cell.room.label,
-        x: Math.round(xc * 1000) / 1000,
-        z: Math.round(z * 1000) / 1000,
+        x: Math.round(xStart * 1000) / 1000,
+        z: Math.round((cellZM / D) * 1000) / 1000,
         w: Math.round(wn * 1000) / 1000,
-        d: Math.round(dn * 1000) / 1000
+        d: Math.round((cellD / D) * 1000) / 1000,
+        realW,
+        realD,
+        areaM2
       });
-      xc += wn;
+      xc = xStart + wn;
     });
-    cursor = z;
+    cursorM = zM;
   });
-  // đóng khe hở làm tròn ở phía sau nhà
-  if (out.length) {
-    const lastRowZ = Math.min(...out.map(r => r.z));
-    if (lastRowZ > 0 && lastRowZ < 0.01) {
-      out.forEach(r => { if (r.z === lastRowZ) { r.d = Math.round((r.d + r.z) * 1000) / 1000; r.z = 0; } });
-    }
-  }
   return out;
 }
 
