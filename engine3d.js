@@ -166,6 +166,7 @@ function initHouse3D() {
     }
 
     state.threeReady = true;
+    preloadAllFurnitureGlbs();
     return true;
   } catch (e) {
     state.threeReady = false;
@@ -375,6 +376,9 @@ function addLushTree(parent, x, y, z, sc = 1) {
 }
 
 function addPottedPlant(parent, x, y, z, sc = 1) {
+  if (placeNormalizedGlb(parent, 'plant', x, y, z, 0.68 * sc, 0.98 * sc, 0.68 * sc, (x * 1.7 + z) % (Math.PI * 2))) {
+    return;
+  }
   const g = new THREE.Group();
   const pot = makeCyl(0.13 * sc, 0.10 * sc, 0.24 * sc, 0xe7e2d9, { roughness: 0.5 });
   pot.position.y = 0.12 * sc;
@@ -738,39 +742,44 @@ function populateDetailedRoom(parent, key, cx, cz, rw, rd, roomCtx = {}) {
     const sofaW = Math.min(rw * 0.28, 0.72);
     const sx = cx - rw * 0.22;
     addContactShadow(parent, sx, y0, cz, sofaW + 0.18, sofaD + 0.12, 0.38);
-    const baseSofa = makeBox(sofaW, 0.16, sofaD, 0x3d4654, { map: texCache.fabric, tint: 0x3d4654, bumpMap: texCache.fabricBump, bumpScale: 0.015, roughness: 0.86, round: 0.035 });
-    baseSofa.position.set(sx, y0 + 0.10, cz);
-    parent.add(baseSofa);
-    for (let c = -1; c <= 1; c++) {
-      const cush = makeBox(sofaW * 0.90, 0.15, sofaD * 0.30, 0x525d6d, { map: texCache.fabric, tint: 0x525d6d, bumpMap: texCache.fabricBump, bumpScale: 0.014, roughness: 0.90, round: 0.045 });
-      cush.position.set(sx + 0.03, y0 + 0.24, cz + c * (sofaD * 0.32));
-      parent.add(cush);
-      // Cognac tan leather & muted warm linen throw pillows
-      const pil = makeBox(0.09, 0.22, 0.24, c === 0 ? 0x9e5830 : (c === -1 ? 0x8b4d2b : 0xd8cfc4), { roughness: 0.72, round: 0.035 });
-      pil.position.set(sx - sofaW * 0.22, y0 + 0.40, cz + c * (sofaD * 0.30));
-      pil.rotation.z = -0.22;
-      parent.add(pil);
+    if (!placeNormalizedGlb(parent, 'sofa', sx, y0, cz, sofaW * 1.15, 0.72, sofaD, Math.PI / 2)) {
+      const baseSofa = makeBox(sofaW, 0.16, sofaD, 0x3d4654, { map: texCache.fabric, tint: 0x3d4654, bumpMap: texCache.fabricBump, bumpScale: 0.015, roughness: 0.86, round: 0.035 });
+      baseSofa.position.set(sx, y0 + 0.10, cz);
+      parent.add(baseSofa);
+      for (let c = -1; c <= 1; c++) {
+        const cush = makeBox(sofaW * 0.90, 0.15, sofaD * 0.30, 0x525d6d, { map: texCache.fabric, tint: 0x525d6d, bumpMap: texCache.fabricBump, bumpScale: 0.014, roughness: 0.90, round: 0.045 });
+        cush.position.set(sx + 0.03, y0 + 0.24, cz + c * (sofaD * 0.32));
+        parent.add(cush);
+        const pil = makeBox(0.09, 0.22, 0.24, c === 0 ? 0x9e5830 : (c === -1 ? 0x8b4d2b : 0xd8cfc4), { roughness: 0.72, round: 0.035 });
+        pil.position.set(sx - sofaW * 0.22, y0 + 0.40, cz + c * (sofaD * 0.30));
+        pil.rotation.z = -0.22;
+        parent.add(pil);
+      }
+      const back = makeBox(0.18, 0.56, sofaD, 0x38414e, { roughness: 0.84, round: 0.05 });
+      back.position.set(sx - sofaW * 0.42, y0 + 0.31, cz);
+      parent.add(back);
+      const chaise = makeBox(sofaW * 1.32, 0.28, sofaW * 0.82, 0x4d5767, { roughness: 0.86, round: 0.05 });
+      chaise.position.set(cx - rw * 0.10, y0 + 0.16, cz + sofaD * 0.35);
+      parent.add(chaise);
     }
-    const back = makeBox(0.18, 0.56, sofaD, 0x38414e, { roughness: 0.84, round: 0.05 });
-    back.position.set(sx - sofaW * 0.42, y0 + 0.31, cz);
-    parent.add(back);
-    const chaise = makeBox(sofaW * 1.32, 0.28, sofaW * 0.82, 0x4d5767, { roughness: 0.86, round: 0.05 });
-    chaise.position.set(cx - rw * 0.10, y0 + 0.16, cz + sofaD * 0.35);
-    parent.add(chaise);
 
     const tblR = clamp(Math.min(rw, rd) * 0.15, 0.24, 0.44);
-    const tblTop = makeCyl(tblR, tblR, 0.05, 0x4e3522, { roughness: 0.36, envMapIntensity: 1.0 });
-    tblTop.position.set(cx + rw * 0.04, y0 + 0.25, cz - rd * 0.02);
-    parent.add(tblTop);
     addContactShadow(parent, cx + rw * 0.04, y0, cz - rd * 0.02, tblR * 2.2, tblR * 2.2, 0.32);
-    const tblBase = makeCyl(tblR * 0.45, tblR * 0.55, 0.22, 0x1e2530, { roughness: 0.45, metalness: 0.35 });
-    tblBase.position.set(cx + rw * 0.04, y0 + 0.12, cz - rd * 0.02);
-    parent.add(tblBase);
+    if (!placeNormalizedGlb(parent, 'coffee_table', cx + rw * 0.04, y0, cz - rd * 0.02, tblR * 2.1, 0.38, tblR * 2.8, Math.PI / 2)) {
+      const tblTop = makeCyl(tblR, tblR, 0.05, 0x4e3522, { roughness: 0.36, envMapIntensity: 1.0 });
+      tblTop.position.set(cx + rw * 0.04, y0 + 0.25, cz - rd * 0.02);
+      parent.add(tblTop);
+      const tblBase = makeCyl(tblR * 0.45, tblR * 0.55, 0.22, 0x1e2530, { roughness: 0.45, metalness: 0.35 });
+      tblBase.position.set(cx + rw * 0.04, y0 + 0.12, cz - rd * 0.02);
+      parent.add(tblBase);
+    }
 
     const tvX = cx + rw * 0.35;
-    const tvCab = makeBox(Math.min(0.28, rw * 0.14), 0.26, sofaD * 0.78, 0x5c3e28, { roughness: 0.55, round: 0.025 });
-    tvCab.position.set(tvX, y0 + 0.22, cz);
-    parent.add(tvCab);
+    if (!placeNormalizedGlb(parent, 'cabinet', tvX, y0, cz, Math.min(0.36, rw * 0.16), 0.42, sofaD * 0.72, -Math.PI / 2)) {
+      const tvCab = makeBox(Math.min(0.28, rw * 0.14), 0.26, sofaD * 0.78, 0x5c3e28, { roughness: 0.55, round: 0.025 });
+      tvCab.position.set(tvX, y0 + 0.22, cz);
+      parent.add(tvCab);
+    }
     const tvLed = makeBox(0.04, 0.03, sofaD * 0.74, 0xfef3c7, { emissive: 0xf59e0b, emissiveIntensity: 0.85, castShadow: false });
     tvLed.position.set(tvX - 0.06, y0 + 0.08, cz);
     parent.add(tvLed);
@@ -814,42 +823,47 @@ function populateDetailedRoom(parent, key, cx, cz, rw, rd, roomCtx = {}) {
     kLed.position.set(cx, y0 + 1.05, cz - rd * 0.34 - cD * 0.32);
     parent.add(kLed);
 
-    // Kitchen island / dining table topped with matching dark charcoal veined stone
+    // Dining table & chairs: real GLB models with automatic procedural fallback
     const dtW = Math.min(rw * 0.54, 1.56), dtD = Math.min(rd * 0.34, 0.90);
     const dtx = cx, dtz = cz + rd * 0.16;
-    const topTbl = makeBox(dtW, 0.06, dtD, 0xffffff, {
-      map: texCache.darkStone || texCache.marble,
-      roughnessMap: texCache.darkStoneRoughness || texCache.marbleRoughness,
-      roughness: 1.0,
-      metalness: 0.08,
-      envMapIntensity: 1.35,
-      round: 0.02
-    });
-    topTbl.position.set(dtx, y0 + 0.54, dtz);
-    parent.add(topTbl);
-    const vase = makeCyl(0.05, 0.06, 0.16, 0xe2e8f0, { roughness: 0.28 });
-    vase.position.set(dtx, y0 + 0.64, dtz);
-    parent.add(vase);
-    [-1, 1].forEach(lx => {
-      [-1, 1].forEach(lz => {
-        const leg = makeCyl(0.028, 0.022, 0.52, 0x3b281c, { seg: 8 });
-        leg.position.set(dtx + lx * (dtW * 0.42), y0 + 0.26, dtz + lz * (dtD * 0.40));
-        parent.add(leg);
+    addContactShadow(parent, dtx, y0, dtz, dtW + 0.24, dtD + 0.36, 0.36);
+    if (!placeNormalizedGlb(parent, 'dining_table', dtx, y0, dtz, dtW, 0.62, dtD, 0)) {
+      const topTbl = makeBox(dtW, 0.06, dtD, 0xffffff, {
+        map: texCache.darkStone || texCache.marble,
+        roughnessMap: texCache.darkStoneRoughness || texCache.marbleRoughness,
+        roughness: 1.0,
+        metalness: 0.08,
+        envMapIntensity: 1.35,
+        round: 0.02
       });
-    });
+      topTbl.position.set(dtx, y0 + 0.54, dtz);
+      parent.add(topTbl);
+      const vase = makeCyl(0.05, 0.06, 0.16, 0xe2e8f0, { roughness: 0.28 });
+      vase.position.set(dtx, y0 + 0.64, dtz);
+      parent.add(vase);
+      [-1, 1].forEach(lx => {
+        [-1, 1].forEach(lz => {
+          const leg = makeCyl(0.028, 0.022, 0.52, 0x3b281c, { seg: 8 });
+          leg.position.set(dtx + lx * (dtW * 0.42), y0 + 0.26, dtz + lz * (dtD * 0.40));
+          parent.add(leg);
+        });
+      });
+    }
     for (let i = -1; i <= 1; i++) {
       [-1, 1].forEach(side => {
         const chx = dtx + i * (dtW * 0.32);
         const chz = dtz + side * (dtD * 0.60);
-        const seat = makeBox(0.24, 0.045, 0.24, 0x6b645c, { roughness: 0.78, round: 0.018 });
-        seat.position.set(chx, y0 + 0.32, chz);
-        parent.add(seat);
-        const back = makeBox(0.24, 0.28, 0.04, 0x563925, { roughness: 0.58, round: 0.015 });
-        back.position.set(chx, y0 + 0.46, chz + side * 0.10);
-        parent.add(back);
-        const cLeg = makeBox(0.16, 0.30, 0.16, 0x3f2b1d);
-        cLeg.position.set(chx, y0 + 0.15, chz);
-        parent.add(cLeg);
+        if (!placeNormalizedGlb(parent, 'dining_chair', chx, y0, chz, 0.34, 0.68, 0.34, side > 0 ? Math.PI : 0)) {
+          const seat = makeBox(0.24, 0.045, 0.24, 0x6b645c, { roughness: 0.78, round: 0.018 });
+          seat.position.set(chx, y0 + 0.32, chz);
+          parent.add(seat);
+          const back = makeBox(0.24, 0.28, 0.04, 0x563925, { roughness: 0.58, round: 0.015 });
+          back.position.set(chx, y0 + 0.46, chz + side * 0.10);
+          parent.add(back);
+          const cLeg = makeBox(0.16, 0.30, 0.16, 0x3f2b1d);
+          cLeg.position.set(chx, y0 + 0.15, chz);
+          parent.add(cLeg);
+        }
       });
     }
   } else if (key === 'master' || key === 'bedroom1' || key === 'bedroom2' || key === 'bedroom3') {
@@ -861,39 +875,42 @@ function populateDetailedRoom(parent, key, cx, cz, rw, rd, roomCtx = {}) {
     rug.position.set(bx, y0 + 0.012, bz + 0.08);
     parent.add(rug);
     addContactShadow(parent, bx, y0, bz, bedW + 0.22, bedD + 0.22, 0.40);
-    const frame = makeBox(bedW + 0.10, 0.20, bedD + 0.10, 0x4f3524, { roughness: 0.58, round: 0.03 });
-    frame.position.set(bx, y0 + 0.11, bz);
-    parent.add(frame);
-    const head = makeBox(bedW + 0.22, 0.84, 0.10, 0x38251a, { roughness: 0.62, round: 0.035 });
-    head.position.set(bx, y0 + 0.42, bz - bedD * 0.50);
-    parent.add(head);
-    const hLed = makeBox(bedW + 0.16, 0.03, 0.03, 0xfef3c7, { emissive: 0xf59e0b, emissiveIntensity: 0.82, castShadow: false });
-    hLed.position.set(bx, y0 + 0.85, bz - bedD * 0.50);
-    parent.add(hLed);
-    const mat = makeBox(bedW, 0.16, bedD, 0xeef1f5, { roughness: 0.85, round: 0.05 });
-    mat.position.set(bx, y0 + 0.28, bz);
-    parent.add(mat);
-    // Distinct designer blanket colors: Master (cognac tan), PN1 (slate grey), PN2 (deep moss green), PN3 (warm taupe-cocoa)
-    const col = key === 'master' ? 0x8f5230 : (key === 'bedroom1' ? 0x4a5568 : (key === 'bedroom2' ? 0x3d5c49 : 0x735547));
-    const blanket = makeBox(bedW + 0.04, 0.11, bedD * 0.58, col, { map: texCache.fabric, tint: col, bumpMap: texCache.fabricBump, bumpScale: 0.014, roughness: 0.90, round: 0.04 });
-    blanket.position.set(bx, y0 + 0.35, bz + bedD * 0.20);
-    parent.add(blanket);
-    const runnerCol = key === 'bedroom1' ? 0x935330 : (key === 'bedroom2' ? 0x2d4034 : 0x3a281d);
-    const runner = makeBox(bedW + 0.06, 0.04, bedD * 0.16, runnerCol, { roughness: 0.82 });
-    runner.position.set(bx, y0 + 0.41, bz + bedD * 0.36);
-    parent.add(runner);
-    [-0.24, 0.24].forEach(off => {
-      const pil = makeBox(bedW * 0.38, 0.13, 0.26, 0xf8fafc, { roughness: 0.85, round: 0.045 });
-      pil.position.set(bx + bedW * off, y0 + 0.43, bz - bedD * 0.31);
-      pil.rotation.x = 0.18;
-      parent.add(pil);
-    });
+    if (!placeNormalizedGlb(parent, 'bed', bx, y0, bz, bedW + 0.12, 0.92, bedD + 0.12, 0)) {
+      const frame = makeBox(bedW + 0.10, 0.20, bedD + 0.10, 0x4f3524, { roughness: 0.58, round: 0.03 });
+      frame.position.set(bx, y0 + 0.11, bz);
+      parent.add(frame);
+      const head = makeBox(bedW + 0.22, 0.84, 0.10, 0x38251a, { roughness: 0.62, round: 0.035 });
+      head.position.set(bx, y0 + 0.42, bz - bedD * 0.50);
+      parent.add(head);
+      const hLed = makeBox(bedW + 0.16, 0.03, 0.03, 0xfef3c7, { emissive: 0xf59e0b, emissiveIntensity: 0.82, castShadow: false });
+      hLed.position.set(bx, y0 + 0.85, bz - bedD * 0.50);
+      parent.add(hLed);
+      const mat = makeBox(bedW, 0.16, bedD, 0xeef1f5, { roughness: 0.85, round: 0.05 });
+      mat.position.set(bx, y0 + 0.28, bz);
+      parent.add(mat);
+      const col = key === 'master' ? 0x8f5230 : (key === 'bedroom1' ? 0x4a5568 : (key === 'bedroom2' ? 0x3d5c49 : 0x735547));
+      const blanket = makeBox(bedW + 0.04, 0.11, bedD * 0.58, col, { map: texCache.fabric, tint: col, bumpMap: texCache.fabricBump, bumpScale: 0.014, roughness: 0.90, round: 0.04 });
+      blanket.position.set(bx, y0 + 0.35, bz + bedD * 0.20);
+      parent.add(blanket);
+      const runnerCol = key === 'bedroom1' ? 0x935330 : (key === 'bedroom2' ? 0x2d4034 : 0x3a281d);
+      const runner = makeBox(bedW + 0.06, 0.04, bedD * 0.16, runnerCol, { roughness: 0.82 });
+      runner.position.set(bx, y0 + 0.41, bz + bedD * 0.36);
+      parent.add(runner);
+      [-0.24, 0.24].forEach(off => {
+        const pil = makeBox(bedW * 0.38, 0.13, 0.26, 0xf8fafc, { roughness: 0.85, round: 0.045 });
+        pil.position.set(bx + bedW * off, y0 + 0.43, bz - bedD * 0.31);
+        pil.rotation.x = 0.18;
+        parent.add(pil);
+      });
+    }
     addWarmLamp(parent, bx - bedW * 0.58 - 0.08, y0, bz - bedD * 0.34, 0.52);
     if (key === 'master') addWarmLamp(parent, bx + bedW * 0.58 + 0.06, y0, bz - bedD * 0.34, 0.52);
     addContactShadow(parent, cx + rw * 0.34, y0, cz, Math.min(0.46, rw * 0.22), rd * 0.62, 0.36);
-    const ward = makeBox(Math.min(0.40, rw * 0.18), 1.38, rd * 0.58, 0x9aa2ad, { roughness: 0.68, edges: true });
-    ward.position.set(cx + rw * 0.34, y0 + 0.69, cz);
-    parent.add(ward);
+    if (!placeNormalizedGlb(parent, 'shelf', cx + rw * 0.34, y0, cz, Math.min(0.44, rw * 0.20), 1.36, rd * 0.56, -Math.PI / 2)) {
+      const ward = makeBox(Math.min(0.40, rw * 0.18), 1.38, rd * 0.58, 0x9aa2ad, { roughness: 0.68, edges: true });
+      ward.position.set(cx + rw * 0.34, y0 + 0.69, cz);
+      parent.add(ward);
+    }
     // Work desk + chair (every bedroom: bed + wardrobe + desk)
     const deskW = Math.min(1.05, rw * 0.40), deskD = 0.46;
     const deskX = cx - rw * 0.24, deskZ = cz + rd * 0.5 - deskD / 2 - 0.12;
@@ -952,12 +969,14 @@ function populateDetailedRoom(parent, key, cx, cz, rw, rd, roomCtx = {}) {
     parent.add(rug);
     const sw = Math.min(rw * 0.56, 1.45), sd = Math.min(rd * 0.28, 0.62);
     addContactShadow(parent, cx, y0, cz - rd * 0.16, sw + 0.16, sd + 0.16, 0.36);
-    const sofa = makeBox(sw, 0.26, sd, 0x3e5c4a, { map: texCache.fabric, tint: 0x3e5c4a, bumpMap: texCache.fabricBump, bumpScale: 0.014, roughness: 0.88, round: 0.05 });
-    sofa.position.set(cx, y0 + 0.15, cz - rd * 0.16);
-    parent.add(sofa);
-    const sBack = makeBox(sw, 0.48, 0.14, 0x314a3b, { roughness: 0.85, round: 0.045 });
-    sBack.position.set(cx, y0 + 0.28, cz - rd * 0.16 - sd * 0.42);
-    parent.add(sBack);
+    if (!placeNormalizedGlb(parent, 'sofa', cx, y0, cz - rd * 0.16, sw, 0.68, sd * 1.15, 0)) {
+      const sofa = makeBox(sw, 0.26, sd, 0x3e5c4a, { map: texCache.fabric, tint: 0x3e5c4a, bumpMap: texCache.fabricBump, bumpScale: 0.014, roughness: 0.88, round: 0.05 });
+      sofa.position.set(cx, y0 + 0.15, cz - rd * 0.16);
+      parent.add(sofa);
+      const sBack = makeBox(sw, 0.48, 0.14, 0x314a3b, { roughness: 0.85, round: 0.045 });
+      sBack.position.set(cx, y0 + 0.28, cz - rd * 0.16 - sd * 0.42);
+      parent.add(sBack);
+    }
     const cTbl = makeCyl(clamp(s * 0.16, 0.22, 0.36), clamp(s * 0.16, 0.22, 0.36), 0.24, 0x543824, { roughness: 0.45 });
     cTbl.position.set(cx, y0 + 0.13, cz + rd * 0.14);
     parent.add(cTbl);
@@ -1022,6 +1041,14 @@ function populateDetailedRoom(parent, key, cx, cz, rw, rd, roomCtx = {}) {
 function disposeGroupRecursive(grp) {
   if (!grp) return;
   grp.traverse(obj => {
+    if (obj.userData && obj.userData.isGlbAsset) {
+      // Shared geometry & textures live in glbModelCache; only dispose per-instance cloned material shell
+      if (obj.material && obj.userData.ownsClonedMat) {
+        if (Array.isArray(obj.material)) obj.material.forEach(m => m && m.dispose());
+        else obj.material.dispose();
+      }
+      return;
+    }
     if (obj.geometry) obj.geometry.dispose();
     if (obj.material) {
       if (Array.isArray(obj.material)) {
@@ -1688,10 +1715,26 @@ function evaluateFloorTourPoseAndActiveRoom(sceneIdx, localProg) {
   const startPose = isCont ? getChainedCameraPoseAndRoom(sceneIdx - 1, 1.0).pose : widePose;
   if (!stops.length) return { pose: widePose, activeRoom: null, radarAlpha: 0 };
 
+  const isHeroInterior = rm => rm && (rm.key === 'living' || rm.key === 'kitchen' || rm.key === 'bedroom1' || rm.key === 'master');
+
   const stopPoseFor = (rm, idx) => {
     const isOpen = !!(ROOM_CATALOG[rm.key] && ROOM_CATALOG[rm.key].open);
-    const roomDist = clamp(Math.max(rm.w, rm.d) * 3.0 + 7.0, 11.0, 15.4);
+    const heroInt = isHeroInterior(rm);
+    // Hạ góc camera ~30–38° (0.54–0.66 rad) & áp sát hơn ở các phòng chính để khoe nội thất GLB thật!
+    const roomDist = heroInt
+      ? clamp(Math.max(rm.w, rm.d) * 2.5 + 5.8, 9.4, 12.8)
+      : clamp(Math.max(rm.w, rm.d) * 3.0 + 7.0, 11.0, 15.4);
     const fracIdx = stops.length > 1 ? idx / (stops.length - 1) : 0.5;
+    if (heroInt && camMode !== 'top_down_zoom') {
+      return {
+        lookX: rm.cx,
+        lookY: floorY + 0.18,
+        lookZ: rm.cz,
+        azim: clamp(Math.PI * 0.22 + ((idx % 2 === 0 ? -1 : 1) * 0.05 * Math.PI), Math.PI * 0.14, Math.PI * 0.34),
+        elev: lerp(0.55, 0.64, fracIdx), // ~31.5° -> 36.7°
+        dist: roomDist
+      };
+    }
 
     if (camMode === 'top_down_zoom') {
       return { lookX: rm.cx, lookY: floorY, lookZ: rm.cz, azim: lerp(Math.PI * 0.04, Math.PI * 0.14, fracIdx), elev: 1.12, dist: clamp(roomDist + 1.2, 12.2, 16.5) };
@@ -1771,14 +1814,16 @@ function evaluateFloorTourPoseAndActiveRoom(sceneIdx, localProg) {
   const midX = (fromPose.lookX + toPose.lookX) * 0.5 + (camMode === 'front_to_back' ? 0 : 0.25);
   const midZ = (fromPose.lookZ + toPose.lookZ) * 0.5;
 
-  const azimDrift = camMode === 'orbit_180' ? 0.12 : 0.03; // ≈1.7° micro-orbit
+  const heroStop = isHeroInterior(stops[segIdx]);
+  const azimDrift = camMode === 'orbit_180' ? 0.12 : (heroStop ? 0.085 : 0.03); // lướt ngang nhẹ ~5° ở phòng chính
+  const dollyX = heroStop ? (holdDrift - 0.5) * 0.38 : 0; // cinematic horizontal dolly qua không gian phòng
   const pose = {
-    lookX: inv * inv * fromPose.lookX + 2 * inv * glideT * midX + glideT * glideT * toPose.lookX,
+    lookX: inv * inv * fromPose.lookX + 2 * inv * glideT * midX + glideT * glideT * toPose.lookX + dollyX,
     lookY: lerp(fromPose.lookY, toPose.lookY, glideT),
     lookZ: inv * inv * fromPose.lookZ + 2 * inv * glideT * midZ + glideT * glideT * toPose.lookZ,
     azim: lerp(fromPose.azim, toPose.azim, glideT) + holdDrift * azimDrift,
-    elev: lerp(fromPose.elev, toPose.elev, glideT) - holdDrift * 0.012,
-    dist: lerp(fromPose.dist, toPose.dist, glideT) - holdDrift * 0.30
+    elev: lerp(fromPose.elev, toPose.elev, glideT) - holdDrift * 0.015,
+    dist: lerp(fromPose.dist, toPose.dist, glideT) - holdDrift * (heroStop ? 0.45 : 0.30)
   };
 
   // Crisp 0.2s real-time fade-in for room label & radar, holding bright at 1.0 all segment long!
@@ -1936,8 +1981,20 @@ function setMeshBrightness(mesh, factor) {
   );
 }
 
-// Optional GLTF (.glb) furniture registry ready for future 3D asset upgrades
+// Real CC0 .glb Furniture Registry (local assets/models/*.glb — zero CORS/external link risk)
+const GLB_MODEL_PATHS = {
+  sofa:         'assets/models/sofa.glb',
+  coffee_table: 'assets/models/coffee_table.glb',
+  dining_table: 'assets/models/dining_table.glb',
+  dining_chair: 'assets/models/dining_chair.glb',
+  bed:          'assets/models/bed.glb',
+  plant:        'assets/models/plant.glb',
+  cabinet:      'assets/models/cabinet.glb',
+  shelf:        'assets/models/shelf.glb'
+};
 const glbModelCache = {};
+let _glbPreloadStarted = false;
+
 async function preloadCustomGlbModel(key, url) {
   const Loader = window.THREE_ADDONS && window.THREE_ADDONS.GLTFLoader;
   if (!Loader) return null;
@@ -1945,10 +2002,102 @@ async function preloadCustomGlbModel(key, url) {
   return new Promise((resolve) => {
     const loader = new Loader();
     loader.load(url, (gltf) => {
-      glbModelCache[key] = gltf.scene;
-      resolve(gltf.scene);
+      if (!gltf || !gltf.scene) { resolve(null); return; }
+      const scene = gltf.scene;
+      scene.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(scene);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      if (size.x < 1e-4 || size.y < 1e-4 || size.z < 1e-4) { resolve(null); return; }
+      glbModelCache[key] = { scene, size };
+      resolve(glbModelCache[key]);
     }, undefined, () => resolve(null));
   });
+}
+
+async function preloadAllFurnitureGlbs() {
+  if (_glbPreloadStarted) return;
+  _glbPreloadStarted = true;
+  const entries = Object.entries(GLB_MODEL_PATHS);
+  const results = await Promise.allSettled(entries.map(([k, u]) => preloadCustomGlbModel(k, u)));
+  const loadedCount = results.filter(r => r.status === 'fulfilled' && r.value).length;
+  if (loadedCount > 0 && state.threeReady) {
+    rebuildParametricHouse();
+    if (typeof renderFrameAtTime === 'function') renderFrameAtTime(state.currentTime || 0);
+  }
+}
+
+/**
+ * Chuẩn hóa model .glb bằng THREE.Box3:
+ * - Tự scale vừa khít (targetW, targetH, targetD) tính bằng mét/world unit của phòng
+ * - Xoay đúng hướng mặt trước (rotY)
+ * - Đặt đáy min.y = 0 chạm sát sàn yFloor (không bay, không chìm, không đè tường)
+ * - Trả về true nếu gắn thành công, false để tự động dùng fallback dựng code cũ!
+ */
+function placeNormalizedGlb(parent, key, cx, yFloor, cz, targetW, targetH, targetD, rotY = 0) {
+  const entry = glbModelCache[key];
+  if (!entry || !entry.scene) return false;
+  try {
+    const clone = entry.scene.clone(true);
+    clone.rotation.set(0, rotY, 0);
+    clone.updateMatrixWorld(true);
+
+    // Đo Box3 sau khi xoay để căn khớp bề rộng X và chiều sâu Z của phòng
+    const rotBox = new THREE.Box3().setFromObject(clone);
+    const rotSize = new THREE.Vector3();
+    rotBox.getSize(rotSize);
+    if (rotSize.x < 1e-4 || rotSize.y < 1e-4 || rotSize.z < 1e-4) return false;
+
+    const sx = targetW > 0 ? (targetW / rotSize.x) : Infinity;
+    const sy = targetH > 0 ? (targetH / rotSize.y) : Infinity;
+    const sz = targetD > 0 ? (targetD / rotSize.z) : Infinity;
+    const sc = Math.min(sx, sy, sz);
+    if (!Number.isFinite(sc) || sc <= 0) return false;
+
+    clone.scale.setScalar(sc);
+    clone.updateMatrixWorld(true);
+
+    const fitBox = new THREE.Box3().setFromObject(clone);
+    const fitCenter = new THREE.Vector3();
+    fitBox.getCenter(fitCenter);
+
+    // Căn giữa X/Z và đặt đáy min.y = 0 chạm sát sàn
+    clone.position.x -= fitCenter.x;
+    clone.position.z -= fitCenter.z;
+    clone.position.y -= fitBox.min.y;
+
+    clone.traverse(o => {
+      o.userData = o.userData || {};
+      o.userData.isGlbAsset = true;
+      if (o.isMesh) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+        if (o.material) {
+          if (Array.isArray(o.material)) {
+            o.material = o.material.map(m => {
+              const cm = m.clone();
+              if (cm.envMapIntensity !== undefined) cm.envMapIntensity = Math.max(0.85, cm.envMapIntensity || 1.0);
+              return cm;
+            });
+          } else {
+            const cm = o.material.clone();
+            if (cm.envMapIntensity !== undefined) cm.envMapIntensity = Math.max(0.85, cm.envMapIntensity || 1.0);
+            o.material = cm;
+            if (cm.color) o.userData.origHex = cm.color.getHex();
+          }
+          o.userData.ownsClonedMat = true;
+        }
+      }
+    });
+
+    const holder = new THREE.Group();
+    holder.position.set(cx, yFloor, cz);
+    holder.add(clone);
+    parent.add(holder);
+    return true;
+  } catch (e) {
+    return false;
+  }
 }
 
 /* ==========================================================================
