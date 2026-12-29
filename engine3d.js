@@ -54,7 +54,7 @@ function initHouse3D() {
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     if ('toneMapping' in renderer && THREE.ACESFilmicToneMapping) {
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.02;
+      renderer.toneMappingExposure = 1.04;
     }
     if ('outputColorSpace' in renderer && THREE.SRGBColorSpace) {
       renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -95,7 +95,7 @@ function initHouse3D() {
         envScene.add(coolPanel);
         scene.environment = pmrem.fromScene(envScene, 0.04).texture;
       }
-      if ('environmentIntensity' in scene) scene.environmentIntensity = 0.64;
+      if ('environmentIntensity' in scene) scene.environmentIntensity = 0.72;
       pmrem.dispose();
     } catch (e) {}
 
@@ -407,6 +407,25 @@ function addWarmLamp(parent, x, y, z, h = 0.38) {
 /* ==========================================================================
    DETAILED ROOM BUILDERS (NO STRAY TREES INSIDE STAIRS OR BEDROOMS!)
    ========================================================================== */
+// Soft Contact Shadow plane under furniture feet (grounded look, ultra-lightweight for mobile)
+function addContactShadow(parent, x, y, z, w, d, opacity = 0.34) {
+  if (!texCache || !texCache.contactShadow) return;
+  const mat = new THREE.MeshBasicMaterial({
+    map: texCache.contactShadow,
+    transparent: true,
+    opacity,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1
+  });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(0.2, w * 1.18), Math.max(0.2, d * 1.18)), mat);
+  m.rotation.x = -Math.PI / 2;
+  m.position.set(x, y + 0.008, z);
+  m.renderOrder = 1;
+  parent.add(m);
+}
+
 function populateDetailedRoom(parent, key, cx, cz, rw, rd, roomCtx = {}) {
   // Furniture feet sit ABOVE the floor-finish layer (slab + layerY + floorTop thickness ≈ 0.23) so wood/tile never swallows beds & cabinets
   const y0 = SLAB_H + 0.06;
@@ -718,11 +737,12 @@ function populateDetailedRoom(parent, key, cx, cz, rw, rd, roomCtx = {}) {
     const sofaD = Math.min(rd * 0.60, 2.05);
     const sofaW = Math.min(rw * 0.28, 0.72);
     const sx = cx - rw * 0.22;
-    const baseSofa = makeBox(sofaW, 0.16, sofaD, 0x3d4654, { roughness: 0.82, round: 0.035 });
+    addContactShadow(parent, sx, y0, cz, sofaW + 0.18, sofaD + 0.12, 0.38);
+    const baseSofa = makeBox(sofaW, 0.16, sofaD, 0x3d4654, { map: texCache.fabric, tint: 0x3d4654, bumpMap: texCache.fabricBump, bumpScale: 0.015, roughness: 0.86, round: 0.035 });
     baseSofa.position.set(sx, y0 + 0.10, cz);
     parent.add(baseSofa);
     for (let c = -1; c <= 1; c++) {
-      const cush = makeBox(sofaW * 0.90, 0.15, sofaD * 0.30, 0x525d6d, { roughness: 0.88, round: 0.045 });
+      const cush = makeBox(sofaW * 0.90, 0.15, sofaD * 0.30, 0x525d6d, { map: texCache.fabric, tint: 0x525d6d, bumpMap: texCache.fabricBump, bumpScale: 0.014, roughness: 0.90, round: 0.045 });
       cush.position.set(sx + 0.03, y0 + 0.24, cz + c * (sofaD * 0.32));
       parent.add(cush);
       // Cognac tan leather & muted warm linen throw pillows
@@ -742,6 +762,7 @@ function populateDetailedRoom(parent, key, cx, cz, rw, rd, roomCtx = {}) {
     const tblTop = makeCyl(tblR, tblR, 0.05, 0x4e3522, { roughness: 0.36, envMapIntensity: 1.0 });
     tblTop.position.set(cx + rw * 0.04, y0 + 0.25, cz - rd * 0.02);
     parent.add(tblTop);
+    addContactShadow(parent, cx + rw * 0.04, y0, cz - rd * 0.02, tblR * 2.2, tblR * 2.2, 0.32);
     const tblBase = makeCyl(tblR * 0.45, tblR * 0.55, 0.22, 0x1e2530, { roughness: 0.45, metalness: 0.35 });
     tblBase.position.set(cx + rw * 0.04, y0 + 0.12, cz - rd * 0.02);
     parent.add(tblBase);
@@ -839,6 +860,7 @@ function populateDetailedRoom(parent, key, cx, cz, rw, rd, roomCtx = {}) {
     const rug = makeBox(bedW + 0.50, 0.02, bedD + 0.35, 0x9ea3aa, { roughness: 0.94, castShadow: false, polyOffset: -2 });
     rug.position.set(bx, y0 + 0.012, bz + 0.08);
     parent.add(rug);
+    addContactShadow(parent, bx, y0, bz, bedW + 0.22, bedD + 0.22, 0.40);
     const frame = makeBox(bedW + 0.10, 0.20, bedD + 0.10, 0x4f3524, { roughness: 0.58, round: 0.03 });
     frame.position.set(bx, y0 + 0.11, bz);
     parent.add(frame);
@@ -853,7 +875,7 @@ function populateDetailedRoom(parent, key, cx, cz, rw, rd, roomCtx = {}) {
     parent.add(mat);
     // Distinct designer blanket colors: Master (cognac tan), PN1 (slate grey), PN2 (deep moss green), PN3 (warm taupe-cocoa)
     const col = key === 'master' ? 0x8f5230 : (key === 'bedroom1' ? 0x4a5568 : (key === 'bedroom2' ? 0x3d5c49 : 0x735547));
-    const blanket = makeBox(bedW + 0.04, 0.11, bedD * 0.58, col, { roughness: 0.88, round: 0.04 });
+    const blanket = makeBox(bedW + 0.04, 0.11, bedD * 0.58, col, { map: texCache.fabric, tint: col, bumpMap: texCache.fabricBump, bumpScale: 0.014, roughness: 0.90, round: 0.04 });
     blanket.position.set(bx, y0 + 0.35, bz + bedD * 0.20);
     parent.add(blanket);
     const runnerCol = key === 'bedroom1' ? 0x935330 : (key === 'bedroom2' ? 0x2d4034 : 0x3a281d);
@@ -868,12 +890,14 @@ function populateDetailedRoom(parent, key, cx, cz, rw, rd, roomCtx = {}) {
     });
     addWarmLamp(parent, bx - bedW * 0.58 - 0.08, y0, bz - bedD * 0.34, 0.52);
     if (key === 'master') addWarmLamp(parent, bx + bedW * 0.58 + 0.06, y0, bz - bedD * 0.34, 0.52);
+    addContactShadow(parent, cx + rw * 0.34, y0, cz, Math.min(0.46, rw * 0.22), rd * 0.62, 0.36);
     const ward = makeBox(Math.min(0.40, rw * 0.18), 1.38, rd * 0.58, 0x9aa2ad, { roughness: 0.68, edges: true });
     ward.position.set(cx + rw * 0.34, y0 + 0.69, cz);
     parent.add(ward);
     // Work desk + chair (every bedroom: bed + wardrobe + desk)
     const deskW = Math.min(1.05, rw * 0.40), deskD = 0.46;
     const deskX = cx - rw * 0.24, deskZ = cz + rd * 0.5 - deskD / 2 - 0.12;
+    addContactShadow(parent, deskX, y0, deskZ, deskW + 0.12, deskD + 0.16, 0.30);
     const deskTop = makeBox(deskW, 0.04, deskD, 0xd6c3a3, { roughness: 0.55, round: 0.01 });
     deskTop.position.set(deskX, y0 + 0.74, deskZ);
     parent.add(deskTop);
@@ -927,7 +951,8 @@ function populateDetailedRoom(parent, key, cx, cz, rw, rd, roomCtx = {}) {
     rug.position.set(cx, y0 + 0.014, cz);
     parent.add(rug);
     const sw = Math.min(rw * 0.56, 1.45), sd = Math.min(rd * 0.28, 0.62);
-    const sofa = makeBox(sw, 0.26, sd, 0x3e5c4a, { roughness: 0.85, round: 0.05 });
+    addContactShadow(parent, cx, y0, cz - rd * 0.16, sw + 0.16, sd + 0.16, 0.36);
+    const sofa = makeBox(sw, 0.26, sd, 0x3e5c4a, { map: texCache.fabric, tint: 0x3e5c4a, bumpMap: texCache.fabricBump, bumpScale: 0.014, roughness: 0.88, round: 0.05 });
     sofa.position.set(cx, y0 + 0.15, cz - rd * 0.16);
     parent.add(sofa);
     const sBack = makeBox(sw, 0.48, 0.14, 0x314a3b, { roughness: 0.85, round: 0.045 });
@@ -940,6 +965,7 @@ function populateDetailedRoom(parent, key, cx, cz, rw, rd, roomCtx = {}) {
     addPottedPlant(parent, cx + sw * 0.46, y0, cz + rd * 0.18, 0.68);
   } else if (key === 'common') {
     const aw = rw * 0.50, ad = Math.min(0.42, rd * 0.24), az = cz - rd * 0.32;
+    addContactShadow(parent, cx, y0, az, aw + 0.14, ad + 0.18, 0.34);
     const altarTop = makeBox(aw, 0.08, ad, 0x8c6244, { roughness: 0.45, edges: true });
     altarTop.position.set(cx, y0 + 0.82, az);
     parent.add(altarTop);
@@ -1702,7 +1728,8 @@ function evaluateFloorTourPoseAndActiveRoom(sceneIdx, localProg) {
     };
   };
 
-  const introFrac = isCont ? 0.0 : 0.16;
+  const _scDur = Math.max(1.0, Number(sc.duration) || 5.0);
+  const introFrac = isCont ? 0.0 : Math.min(0.08, 0.4 / _scDur);
   if (localProg < introFrac) {
     const p = easeInOutCubic(localProg / introFrac);
     return {
@@ -2050,14 +2077,14 @@ function renderHouse3DFrame(sceneObj, sceneIdx, localProg) {
     roofY = nFloors * FLOOR_H + liftP * (nFloors * liftStep + 0.8);
     setGroupFade(house3D.roofGroup, fadeA);
   } else if (layout === 'build_floor1') {
-    const wallP = easeOutCubic(clamp(0.45 + localProg * 0.85, 0.45, 1));
-    const furnP = easeOutBack(clamp(0.35 + localProg * 1.05, 0.35, 1));
+    const _dur1 = Math.max(1.0, Number(sceneObj.duration) || 5.0);
+    const transP = easeOutCubic(clamp((localProg * _dur1) / 0.4, 0, 1));
     house3D.floorGroups.forEach((fg, idx) => {
       if (idx === 0) {
         fg.group.visible = true;
         fg.group.position.y = 0;
-        fg.wallGroup.scale.y = Math.max(0.01, wallP * cutScale);
-        fg.furnGroup.scale.setScalar(Math.max(0.01, furnP));
+        fg.wallGroup.scale.y = lerp(0.65, 1.0, transP) * cutScale;
+        fg.furnGroup.scale.setScalar(1);
       } else {
         fg.group.visible = false;
       }
@@ -2073,19 +2100,19 @@ function renderHouse3DFrame(sceneObj, sceneIdx, localProg) {
     });
     activeFloorForLabels = targetFloor;
   } else if (layout === 'build_upper_floor') {
+    // Chuyển tầng gọn tối đa 0.4s, nội thất Tầng 2/Tum xuất hiện CÙNG LÚC với sàn gỗ (không để sàn trống che giường!)
     const fTarget = Math.min(nFloors, Math.max(2, targetFloor));
-    const dropP = easeOutCubic(clamp(localProg / 0.22, 0, 1));
-    const wallP = easeOutBack(clamp((localProg - 0.14) / 0.32, 0, 1));
-    const furnP = easeOutBack(clamp((localProg - 0.30) / 0.28, 0, 1));
+    const _durU = Math.max(1.0, Number(sceneObj.duration) || 5.0);
+    const transP = easeOutCubic(clamp((localProg * _durU) / 0.4, 0, 1));
     house3D.floorGroups.forEach((fg, idx) => {
       const fNum = idx + 1;
       if (fNum < fTarget) {
         fg.group.visible = true; fg.group.position.y = idx * FLOOR_H;
         fg.wallGroup.scale.y = 0.92; fg.furnGroup.scale.setScalar(1);
       } else if (fNum === fTarget) {
-        fg.group.visible = true; fg.group.position.y = idx * FLOOR_H + lerp(2.8, 0, dropP);
-        fg.wallGroup.scale.y = Math.max(0.01, wallP * cutScale);
-        fg.furnGroup.scale.setScalar(Math.max(0.01, furnP));
+        fg.group.visible = true; fg.group.position.y = idx * FLOOR_H + lerp(1.6, 0, transP);
+        fg.wallGroup.scale.y = lerp(0.55, 1.0, transP) * cutScale;
+        fg.furnGroup.scale.setScalar(1);
       } else {
         fg.group.visible = false;
       }
@@ -2145,20 +2172,9 @@ function renderHouse3DFrame(sceneObj, sceneIdx, localProg) {
     const roomsArr = Object.values(fg.roomsMeta);
     roomsArr.forEach((rm, idx) => {
       if (rm.furnGrp) {
-        if (!isContSameFloor && layout === 'build_floor1' && fIdx === 0) {
-          const delay = 0.04 + (idx % 6) * 0.05;
-          const tPop = clamp((localProg - delay) / 0.26, 0, 1);
-          rm.furnGrp.scale.set(1, Math.max(0.01, easeOutBack(tPop)), 1);
-          rm.furnGrp.position.y = lerp(0.85, 0, easeOutCubic(tPop));
-        } else if (!isContSameFloor && layout === 'build_upper_floor' && (fIdx + 1) === targetFloor) {
-          const delay = 0.14 + (idx % 6) * 0.05;
-          const tPop = clamp((localProg - delay) / 0.24, 0, 1);
-          rm.furnGrp.scale.set(1, Math.max(0.01, easeOutBack(tPop)), 1);
-          rm.furnGrp.position.y = lerp(0.90, 0, easeOutCubic(tPop));
-        } else {
-          rm.furnGrp.scale.set(1, 1, 1);
-          rm.furnGrp.position.y = 0;
-        }
+        // Nội thất hiển thị cùng lúc với sàn (không trễ nhịp khi chuyển tầng)
+        rm.furnGrp.scale.set(1, 1, 1);
+        rm.furnGrp.position.y = 0;
         rm.furnGrp.traverse(obj => {
           if (obj.userData && obj.userData.isWater && obj.material) {
             obj.material.opacity = 0.78 + 0.08 * Math.sin(localProg * Math.PI * 6);

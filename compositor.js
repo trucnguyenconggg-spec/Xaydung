@@ -496,8 +496,7 @@ function drawRoomPhotoCard(c, th, rm, ax, ay, rAlpha, localProg, titleVisible, s
   c.fillStyle = gold;
   c.fill();
 
-  const _ar1 = typeof resolveRoomAreaDisplay === 'function' ? resolveRoomAreaDisplay(rm, sceneObj) : { value: rm.areaM2, exact: false };
-  const txt = (rm.key === 'stairs' || rm.key === 'atrium') ? rm.label.toUpperCase() : `${rm.label.toUpperCase()} • ${_ar1.exact ? '' : '~'}${_ar1.value}M²`;
+  const txt = typeof formatRoomBadgeText === 'function' ? formatRoomBadgeText(rm, sceneObj) : rm.label.toUpperCase();
   c.font = `900 23px ${FONT_ARCH}`;
   c.fillStyle = '#ffffff';
   c.shadowColor = 'rgba(0, 0, 0, 0.7)';
@@ -588,8 +587,7 @@ function drawAllRoomLabels(c, th, hudData, layout, localProg, sceneObj = null) {
   if (!state.showRoomLabels) return;
   c.save();
   c.globalAlpha = rAlpha;
-  const _ar2 = typeof resolveRoomAreaDisplay === 'function' ? resolveRoomAreaDisplay(rm, sceneObj) : { value: rm.areaM2, exact: false };
-  const txt = (rm.key === 'stairs' || rm.key === 'atrium') ? rm.label.toUpperCase() : `${rm.label.toUpperCase()} • ${_ar2.exact ? '' : '~'}${_ar2.value}M²`;
+  const txt = typeof formatRoomBadgeText === 'function' ? formatRoomBadgeText(rm, sceneObj) : rm.label.toUpperCase();
   c.font = `800 26px ${FONT_ARCH}`;
   const tw = c.measureText(txt).width;
   const bw = Math.min(SAFE.width - 36, tw + 56);
@@ -1467,12 +1465,12 @@ function renderSceneToCanvas(targetCtx, sceneObj, sceneIdx, localProg, localT = 
     drawCompareSplitHook(c, th, localProg);
   }
 
-  // 4. Final Real House Soft Light Bloom Crossfade
+  // 4. Final Real House Soft Light Bloom Crossfade (chuyển mượt về lại ảnh mặt tiền nhà hoàn thiện ở màn CTA cuối)
   const closingImg = state.finalHouseImg || state.introHouseImg;
-  if (layout === 'final_house_reveal' && closingImg) {
-    const fadeP = easeInOutCubic(clamp((localProg - 0.14) / 0.34, 0, 1));
+  if ((layout === 'final_house_reveal' || layout === 'price_cta') && closingImg) {
+    const fadeP = easeInOutCubic(clamp(localProg / 0.24, 0, 1));
     if (fadeP > 0.01) {
-      drawCoverPhoto(c, closingImg, fadeP, lerp(1.00, 1.12, localProg));
+      drawCoverPhoto(c, closingImg, fadeP, lerp(1.02, 1.12, localProg));
       const bloom = Math.sin(fadeP * Math.PI) * 0.45;
       if (bloom > 0.01) {
         const bg = c.createRadialGradient(W / 2, H * 0.5, 40, W / 2, H * 0.5, 700);

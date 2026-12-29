@@ -451,6 +451,45 @@ function initProceduralTextures() {
   texCache.sunbeamAlpha.wrapS = THREE.ClampToEdgeWrapping;
   texCache.sunbeamAlpha.wrapT = THREE.ClampToEdgeWrapping;
 
+  // 9. LIGHTWEIGHT WOVEN FABRIC PBR (256px) for Sofas & Bedding (removes flat plastic look)
+  texCache.fabric = makeCanvasTexture((g, s) => {
+    g.fillStyle = '#e8e8e6';
+    g.fillRect(0, 0, s, s);
+    for (let y = 0; y < s; y += 4) {
+      g.fillStyle = y % 8 === 0 ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.06)';
+      g.fillRect(0, y, s, 2);
+    }
+    for (let x = 0; x < s; x += 4) {
+      g.fillStyle = x % 8 === 0 ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.05)';
+      g.fillRect(x, 0, 2, s);
+    }
+  }, 256, 3, 3, true);
+
+  texCache.fabricBump = makeCanvasTexture((g, s) => {
+    g.fillStyle = '#808080';
+    g.fillRect(0, 0, s, s);
+    for (let y = 0; y < s; y += 4) {
+      for (let x = 0; x < s; x += 4) {
+        const hi = ((x + y) / 4) % 2 === 0;
+        g.fillStyle = hi ? '#9a9a9a' : '#686868';
+        g.fillRect(x, y, 2, 2);
+      }
+    }
+  }, 256, 3, 3, false);
+
+  // 10. SOFT FURNITURE CONTACT SHADOW (128px radial/rounded gradient, zero GPU cost on mobile)
+  texCache.contactShadow = makeCanvasTexture((g, s) => {
+    g.clearRect(0, 0, s, s);
+    const rg = g.createRadialGradient(s * 0.5, s * 0.5, s * 0.10, s * 0.5, s * 0.5, s * 0.50);
+    rg.addColorStop(0.0, 'rgba(6, 10, 20, 0.72)');
+    rg.addColorStop(0.58, 'rgba(6, 10, 20, 0.34)');
+    rg.addColorStop(1.0, 'rgba(6, 10, 20, 0.0)');
+    g.fillStyle = rg;
+    g.fillRect(0, 0, s, s);
+  }, 128, 1, 1, true);
+  texCache.contactShadow.wrapS = THREE.ClampToEdgeWrapping;
+  texCache.contactShadow.wrapT = THREE.ClampToEdgeWrapping;
+
   texCache.ready = true;
 }
 
@@ -497,7 +536,7 @@ function getFloorMaterialMaps(texKey) {
       bumpScale: 0.024,
       roughness: 1.0,
       metalness: 0.02,
-      envMapIntensity: 0.72
+      envMapIntensity: 0.92
     };
   }
   return {

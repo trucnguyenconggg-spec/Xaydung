@@ -244,17 +244,17 @@ function enforceOneScenePerRoom(scenes, floorLayouts, voiceText) {
 const ROOM_AREA_EXTRACTORS = [
   ['parking',  /(?:sân\s*trước|sân\s*đậu\s*xe|sân\s*xe|gara)[^.,;\n|]{0,28}?(\d+(?:[.,]\d+)?)\s*(?:m²|m2|mét\s*vuông)/gi],
   ['garden',   /(?:sân\s*trước|sân\s*vườn)[^.,;\n|]{0,24}?(\d+(?:[.,]\d+)?)\s*(?:m²|m2|mét\s*vuông)/gi],
-  ['living',   /(?:phòng\s*khách|p\.\s*khách|pk)[^.,;\n|]{0,24}?(\d+(?:[.,]\d+)?)\s*(?:m²|m2|mét\s*vuông)/gi],
+  ['living',   /(?:phòng\s*khách|p\.\s*khách|\bkhách\b|\bpk\b)[^.,;\n|]{0,24}?(\d+(?:[.,]\d+)?)\s*(?:m²|m2|mét\s*vuông)/gi],
   ['kitchen',  /(?:phòng\s*bếp|bếp\s*(?:&|và)?\s*bàn\s*ăn|bếp\s*ăn|khu\s*bếp|bếp)[^.,;\n|]{0,24}?(\d+(?:[.,]\d+)?)\s*(?:m²|m2|mét\s*vuông)/gi],
   ['backyard', /(?:sân\s*sau)[^.,;\n|]{0,24}?(\d+(?:[.,]\d+)?)\s*(?:m²|m2|mét\s*vuông)/gi],
   ['master',   /(?:phòng\s*ngủ\s*master|ngủ\s*master|pn\s*master|phòng\s*ngủ\s*lớn)[^.,;\n|]{0,24}?(\d+(?:[.,]\d+)?)\s*(?:m²|m2|mét\s*vuông)/gi],
-  ['bedroom1', /(?:phòng\s*ngủ\s*(?:số\s*)?(?:1|một)|pn\s*1)[^.,;\n|]{0,24}?(\d+(?:[.,]\d+)?)\s*(?:m²|m2|mét\s*vuông)/gi],
-  ['bedroom2', /(?:phòng\s*ngủ\s*(?:số\s*)?(?:2|hai)|pn\s*2)[^.,;\n|]{0,24}?(\d+(?:[.,]\d+)?)\s*(?:m²|m2|mét\s*vuông)/gi],
-  ['bedroom3', /(?:phòng\s*ngủ\s*(?:số\s*)?(?:3|ba)|pn\s*3)[^.,;\n|]{0,24}?(\d+(?:[.,]\d+)?)\s*(?:m²|m2|mét\s*vuông)/gi],
+  ['bedroom1', /(?:phòng\s*ngủ\s*(?:số\s*)?(?:1|một)|p\.\s*ngủ\s*1|ngủ\s*1|pn\s*1)[^.,;\n|]{0,24}?(\d+(?:[.,]\d+)?)\s*(?:m²|m2|mét\s*vuông)/gi],
+  ['bedroom2', /(?:phòng\s*ngủ\s*(?:số\s*)?(?:2|hai)|p\.\s*ngủ\s*2|ngủ\s*2|pn\s*2)[^.,;\n|]{0,24}?(\d+(?:[.,]\d+)?)\s*(?:m²|m2|mét\s*vuông)/gi],
+  ['bedroom3', /(?:phòng\s*ngủ\s*(?:số\s*)?(?:3|ba)|p\.\s*ngủ\s*3|ngủ\s*3|pn\s*3)[^.,;\n|]{0,24}?(\d+(?:[.,]\d+)?)\s*(?:m²|m2|mét\s*vuông)/gi],
   ['wc1',      /(?:wc\s*1|wc\s*chung|vệ\s*sinh\s*1|wc)[^.,;\n|]{0,20}?(\d+(?:[.,]\d+)?)\s*(?:m²|m2|mét\s*vuông)/gi],
   ['wc2',      /(?:wc\s*2|wc\s*riêng|vệ\s*sinh\s*2)[^.,;\n|]{0,20}?(\d+(?:[.,]\d+)?)\s*(?:m²|m2|mét\s*vuông)/gi],
   ['lounge',   /(?:sinh\s*hoạt\s*chung)[^.,;\n|]{0,24}?(\d+(?:[.,]\d+)?)\s*(?:m²|m2|mét\s*vuông)/gi],
-  ['common',   /(?:phòng\s*thờ|p\.\s*thờ)[^.,;\n|]{0,24}?(\d+(?:[.,]\d+)?)\s*(?:m²|m2|mét\s*vuông)/gi],
+  ['common',   /(?:phòng\s*thờ|p\.\s*thờ|\bthờ\b)[^.,;\n|]{0,24}?(\d+(?:[.,]\d+)?)\s*(?:m²|m2|mét\s*vuông)/gi],
   ['laundry',  /(?:sân\s*phơi|giặt\s*phơi)[^.,;\n|]{0,24}?(\d+(?:[.,]\d+)?)\s*(?:m²|m2|mét\s*vuông)/gi],
   ['terrace',  /(?:sân\s*thượng|ban\s*công)[^.,;\n|]{0,24}?(\d+(?:[.,]\d+)?)\s*(?:m²|m2|mét\s*vuông)/gi]
 ];
@@ -298,10 +298,21 @@ function resolveRoomAreaDisplay(rm, sceneObj) {
     if (localVoiceMap[rm.key] !== undefined) return { value: localVoiceMap[rm.key], exact: true };
   }
   // 2. Sau đó lấy từ bảng đồng bộ toàn video (state.roomAreaOverrides hoặc tự trích từ state.scenes/voiceoverText)
-  const overrides = (typeof state !== 'undefined' && state.roomAreaOverrides && Object.keys(state.roomAreaOverrides).length)
-    ? state.roomAreaOverrides
-    : extractExplicitRoomAreas(typeof state !== 'undefined' ? state.voiceoverText : '', typeof state !== 'undefined' ? state.scenes : []);
+  const dynamicMap = extractExplicitRoomAreas(typeof state !== 'undefined' ? state.voiceoverText : '', typeof state !== 'undefined' ? state.scenes : []);
+  const overrides = { ...((typeof state !== 'undefined' && state.roomAreaOverrides) || {}), ...dynamicMap };
   if (overrides[rm.key] !== undefined) return { value: overrides[rm.key], exact: true };
   // 3. Mặc định dùng diện tích từ layout 3D
   return { value: rm.areaM2, exact: false };
+}
+
+// Định dạng nhãn phòng 3D sạch: nếu tên phòng ĐÃ có số m² (VD "Phòng khách 20m²") thì KHÔNG nối thêm "• 20m²"
+function formatRoomBadgeText(rm, sceneObj) {
+  if (!rm) return '';
+  const rawLbl = String(rm.label || '').trim();
+  const upLbl = rawLbl.toUpperCase().replace(/(\d+(?:[.,]\d+)?)\s*M2\b/g, '$1M²');
+  if (rm.key === 'stairs' || rm.key === 'atrium') return upLbl;
+  if (/\d+(?:[.,]\d+)?\s*M[²2]/i.test(upLbl)) return upLbl;
+  const ar = resolveRoomAreaDisplay(rm, sceneObj);
+  if (!ar || !ar.value) return upLbl;
+  return `${upLbl} • ${ar.exact ? '' : '~'}${ar.value}M²`;
 }

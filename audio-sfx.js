@@ -47,32 +47,16 @@ function setAudioStatus(html, ok = false) {
 
 function autoSyncScenesByVoice(buffer, speed = 1.0) {
   if (!buffer || !state.scenes.length) return;
-  // Thời lượng THỰC sau khi áp dụng tốc độ phát = audioDuration / playbackRate
+  // Đồng bộ cứng theo thời lượng thực (audioDuration / playbackRate), KHÔNG cộng thêm độ trễ dựng sàn/tầng
   const totalSec = Math.max(1.0, getEffectiveAudioSec() / Math.max(0.5, speed));
   const n = state.scenes.length;
-  const hasHookPhoto = !!(state.introHouseImg || state.landPhotoImg || state.introVideoEl);
-
-  // Tách thời gian nền cho ảnh Hook (~2.7s) & nhịp nhấc/hạ tầng (~0.45s) khi tổng thời lượng cho phép
-  const baseExtras = state.scenes.map((sc, i) => {
-    if (i === 0 && hasHookPhoto && typeof isHookLayout === 'function' && isHookLayout(sc.layout)) return 2.7;
-    if (sc.layout === 'build_upper_floor' || sc.layout === 'exploded_floors') return 0.45;
-    return 0;
-  });
-  const sumExtra = baseExtras.reduce((x, y) => x + y, 0);
-  const extraScale = (totalSec > sumExtra + n * 1.2) ? 1.0 : Math.max(0, (totalSec * 0.35) / Math.max(0.01, sumExtra));
-  const reserved = baseExtras.map(v => v * extraScale);
-  const remainSec = Math.max(0.5, totalSec - reserved.reduce((x, y) => x + y, 0));
-
   const weights = state.scenes.map(sc => {
     const wc = String(sc.voice || sc.title || '').trim().split(/\s+/).filter(Boolean).length;
     return Math.max(4, wc);
   });
   const sumW = weights.reduce((x, y) => x + y, 0);
-
-  // Mốc thời gian tích lũy chính xác (không làm tròn rời từng cảnh -> không cộng dồn độ trễ)
-  const rawDurs = state.scenes.map((_, i) => reserved[i] + remainSec * (weights[i] / sumW));
-  const minD = Math.min(1.6, (totalSec / n) * 0.72);
-  const clamped = rawDurs.map(d => Math.max(minD, d));
+  const minD = Math.min(1.4, (totalSec / n) * 0.72);
+  const clamped = weights.map(w => Math.max(minD, totalSec * (w / sumW)));
   const sumC = clamped.reduce((x, y) => x + y, 0);
   const k = totalSec / Math.max(0.01, sumC);
 
